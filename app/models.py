@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, date
 from enum import Enum as PyEnum
 
+
 from sqlalchemy import (
     Boolean,
     Column,
@@ -16,8 +17,10 @@ from sqlalchemy import (
     Float,
     Date,
     Enum as SAEnum,
+    Numeric,
 )
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -34,6 +37,7 @@ class User(Base):
     phone_number = Column(String(20), unique=True, nullable=True, index=True)
     full_name = Column(String(255), nullable=True)
     company_name = Column(String(255), nullable=True)
+    preferred_language = Column(String(8), nullable=False, server_default="en")
 
     password_hash = Column(String(255), nullable=True)
     is_active = Column(Boolean, nullable=False, default=True)
@@ -61,6 +65,18 @@ class User(Base):
 
     created_activities = relationship(
         "Activity",
+        back_populates="created_by",
+        cascade="all, delete-orphan",
+    )
+    
+    my_events = relationship(
+        "MyEvent",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    
+    created_documents = relationship(
+        "ProjectDocument",
         back_populates="created_by",
         cascade="all, delete-orphan",
     )
@@ -154,7 +170,19 @@ class Project(Base):
         back_populates="project",
         cascade="all, delete-orphan",
     )
-
+    
+    budget_items = relationship(
+    "BudgetItem",
+    back_populates="project",
+    cascade="all, delete-orphan",
+    )
+    
+    my_events = relationship(
+        "MyEvent",
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
+    
     documents = relationship(
         "ProjectDocument",
         back_populates="project",
@@ -410,26 +438,54 @@ class ProjectInvite(Base):
     invitee_user = relationship("User", foreign_keys=[invitee_user_id], back_populates="received_invites")
 
 
+class ProjectDocumentEmbedding(Base):
+    __tablename__ = "project_document_embeddings"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_document_id = Column(PGUUID(as_uuid=True), ForeignKey("project_documents.id"), nullable=False)
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id"), nullable=False)
+
+    chunk_index = Column(Integer, nullable=False)
+    content = Column(Text, nullable=False)
+    embedding = Column(ARRAY(Float), nullable=False)  # or JSONB
+
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    
+    
 class ProjectDocument(Base):
     __tablename__ = "project_documents"
 
     id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id"), nullable=False)
-    title = Column(String(255), nullable=False)
-    content = Column(Text, nullable=False)  # plain text RAG source
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    file_name = Column(String(255), nullable=False)
+    storage_key = Column(String(500), nullable=False)  # GCS/R2 path
+    mime_type = Column(String(100), nullable=False)
+    size_bytes = Column(Integer, nullable=True)
+    is_rag_enabled = Column(Boolean, default=False)
     created_by_id = Column(PGUUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True),server_default=text("now()"),)
 
     project = relationship("Project", back_populates="documents")
     created_by = relationship("User", back_populates="created_documents")
 
 
-# Add reverse side for created_documents on User
-User.created_documents = relationship(
-    "ProjectDocument",
-    back_populates="created_by",
-    cascade="all, delete-orphan",
-)
+class ProjectTextNote(Base):
+    __tablename__ = "project_text_notes"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id"), nullable=False)
+
+    title = Column(String(255), nullable=False)
+    content = Column(Text, nullable=False)
+
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_by_id = Column(PGUUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+    # Keep relationships simple to avoid back_populates issues
+    project = relationship("Project")
+    created_by = relationship("User")
+
 
 
 class Notification(Base):
@@ -597,3 +653,112 @@ class AuditLog(Base):
 
     user = relationship("User", back_populates="audit_logs")
     project = relationship("Project", back_populates="audit_logs")
+
+# ---------- BUDGETING & FINANCIALS ----------
+
+class BudgetItem(Base):
+    """
+    One cost line for a project budget.
+
+    Examples:
+    - 03-200 Framing labor & materials
+    - 09-650 Flooring (LVP & carpet)
+    - 99-900 Contingency
+    """
+
+    __tablename__ = "budget_items"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+    # Parent project
+    project_id = Column(
+        PGUUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    # Optional: who created this line
+    created_by_id = Column(
+        PGUUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    # Budget classification
+    phase = Column(String(100), nullable=True, index=True)       # e.g. "Structure"
+    category = Column(String(100), nullable=True)                # e.g. "Framing"
+    cost_code = Column(String(50), nullable=True, index=True)    # e.g. "03-200"
+    description = Column(Text, nullable=True)
+
+    # Optional quantity math (can be used to derive original_budget if you want)
+    quantity = Column(Numeric(12, 2), nullable=True)
+    unit_cost = Column(Numeric(12, 2), nullable=True)
+
+    # Money buckets
+    original_budget = Column(Numeric(14, 2), nullable=False, server_default="0")
+    approved_changes = Column(Numeric(14, 2), nullable=False, server_default="0")
+    committed_cost = Column(Numeric(14, 2), nullable=False, server_default="0")
+    actual_cost = Column(Numeric(14, 2), nullable=False, server_default="0")
+    forecast_cost = Column(Numeric(14, 2), nullable=False, server_default="0")
+
+    # Audit
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+        onupdate=text("CURRENT_TIMESTAMP"),
+    )
+
+    # Relationships
+    project = relationship("Project", back_populates="budget_items")
+    created_by = relationship("User", lazy="joined")
+    
+    #---------- Calendar ----------
+    
+class MyEvent(Base):
+    __tablename__ = "my_events"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+    user_id = Column(
+        PGUUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    project_id = Column(
+        PGUUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+
+    start_time = Column(DateTime(timezone=True), nullable=False)
+    end_time = Column(DateTime(timezone=True), nullable=True)
+
+    location = Column(String(255), nullable=True)
+
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+        onupdate=text("CURRENT_TIMESTAMP"),
+    )
+
+    user = relationship("User", back_populates="my_events")
+    project = relationship("Project", back_populates="my_events")
