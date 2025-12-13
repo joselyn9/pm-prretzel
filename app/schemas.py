@@ -1,7 +1,9 @@
 from datetime import datetime, date
-from typing import Optional, List
+from typing import Optional, List, Literal
 from uuid import UUID
 from pydantic import BaseModel, EmailStr, Field
+from typing import Literal
+from enum import Enum
 
 
 # ---------------------------------------------------------
@@ -9,11 +11,26 @@ from pydantic import BaseModel, EmailStr, Field
 # ---------------------------------------------------------
 
 
+class LanguageCode(str, Enum):
+    ENGLISH = "en"
+    MANDARIN = "zh"
+    JAPANESE = "ja"
+    GERMAN = "de"
+    KOREAN = "ko"
+    SPANISH = "es"
+    FRENCH = "fr"
+    RUSSIAN = "ru"
+    ARABIC = "ar"
+
+
 class UserBase(BaseModel):
     email: Optional[EmailStr] = None
     phone_number: Optional[str] = None
     full_name: Optional[str] = None
     company_name: Optional[str] = None
+    # NEW: avatar / profile picture URL
+    avatar_url: Optional[str] = None
+    preferred_language: Optional[LanguageCode] = LanguageCode.ENGLISH
 
 
 class UserCreate(UserBase):
@@ -34,6 +51,8 @@ class UserUpdate(BaseModel):
     phone_number: Optional[str] = None
     full_name: Optional[str] = None
     company_name: Optional[str] = None
+    avatar_url: Optional[str] = None
+    preferred_language: Optional[LanguageCode] = None
     password: Optional[str] = None
     is_active: Optional[bool] = None
 
@@ -48,17 +67,26 @@ class UserRead(UserBase):
 
 
 class UserRegisterRequest(BaseModel):
+    # Core identity info
     email: Optional[EmailStr] = None
     phone_number: Optional[str] = None
     password: str
     full_name: Optional[str] = None
     company_name: Optional[str] = None
+    avatar_url: Optional[str] = None
+    preferred_language: Optional[LanguageCode] = LanguageCode.ENGLISH
+
+    # Invite context (for links coming from project/activity invites)
+    join_mode: Optional[Literal["creator", "member", "contractor"]] = None
+    project_id: Optional[UUID] = None
+    activity_id: Optional[UUID] = None
 
 
 class UserLoginRequest(BaseModel):
     # email OR phone
     identifier: str
     password: str
+
 
 
 class TokenResponse(BaseModel):
@@ -193,26 +221,18 @@ class ProjectCreateRequest(BaseModel):
 
 
 class ProjectUpdateRequest(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
+    name: str | None = None
+    description: str | None = None
 
-    address_line1: Optional[str] = None
-    address_line2: Optional[str] = None
-    city: Optional[str] = None
-    state: Optional[str] = None
-    postal_code: Optional[str] = None
+    address_line1: str | None = None
+    address_line2: str | None = None
+    city: str | None = None
+    state: str | None = None
+    postal_code: str | None = None
 
-    status: Optional[str] = None
-    project_type: Optional[str] = None
-
-    # Accept a few shapes, but we normalize later
-    end_date: Optional[date | datetime | str] = None
-
-
-# Optional aliases if you want to think in CRUD terms
-ProjectCreate = ProjectCreateRequest
-ProjectUpdate = ProjectUpdateRequest
-
+    project_type: str | None = None
+    end_date: date | str | None = None
+    status: str | None = None
 
 # -------- Today’s activities summary for project cards --------
 
@@ -233,6 +253,8 @@ class ProjectWithRoleSummary(BaseModel):
     role_name: Optional[str] = None
 
     # 🔹 Location info for dashboard / project cards
+    address_line1: Optional[str] = None
+    address_line2: Optional[str] = None
     city: Optional[str] = None
     state: Optional[str] = None
     postal_code: Optional[str] = None
@@ -291,34 +313,58 @@ class ProjectIntakeCreate(BaseModel):
 
 
 class ProjectDocumentBase(BaseModel):
-    title: str
-    content: str  # plain text RAG source
+    project_id: UUID
+    file_name: str
+    mime_type: str
+    size_bytes: Optional[int] = None
+    is_rag_enabled: bool = False
 
 
-class ProjectDocumentCreate(BaseModel):
-    title: str
-    content: str
+# You *may* still keep this, but it's not used directly by the upload endpoint.
+class ProjectDocumentCreate(ProjectDocumentBase):
+    pass
 
+
+class ProjectDocumentRead(ProjectDocumentBase):
+    id: UUID
+    created_at: datetime
+    url: str
+    uploaded_by_name: Optional[str] = None
+
+    class Config:
+        orm_mode = True
+        
 
 class ProjectDocumentUpdate(BaseModel):
-    """
-    Partial update model for project documents.
-    """
-    title: Optional[str] = None
-    content: Optional[str] = None
+    file_name: Optional[str] = None
+    is_rag_enabled: Optional[bool] = None
 
+# ---------------------------------------------------------
+# Project Text Notes (RAG text content)
+# ---------------------------------------------------------
 
-class ProjectDocumentRead(BaseModel):
-    id: UUID
-    project_id: UUID
+class ProjectTextNoteBase(BaseModel):
     title: str
     content: str
-    created_at: datetime
+
+
+class ProjectTextNoteCreate(ProjectTextNoteBase):
+    pass
+
+
+class ProjectTextNoteUpdate(BaseModel):
+    title: str | None = None
+    content: str | None = None
+
+
+class ProjectTextNoteRead(ProjectTextNoteBase):
+    id: UUID
+    project_id: UUID
+    created_at: datetime | None = None
     created_by_id: UUID | None = None
 
     class Config:
-        from_attributes = True
-
+        from_attributes = True  # Pydantic v2 (replaces orm_mode=True)
 
 # ---------------------------------------------------------
 # ACTIVITIES
@@ -567,3 +613,139 @@ class ProjectMessageRead(BaseModel):
 class ProjectMessageCreate(BaseModel):
     content: str
     # Attachments will be handled via a separate upload flow later.
+
+# ---------------------------------------------------------
+# NOTIFICATIONS
+# ---------------------------------------------------------
+
+# ---------------------------------------------------------
+# Budget Models
+# ---------------------------------------------------------
+
+class BudgetItemBase(BaseModel):
+    phase: Optional[str] = Field(default=None, example="Structure")
+    category: Optional[str] = Field(default=None, example="Framing")
+    cost_code: Optional[str] = Field(default=None, example="03-200")
+    description: Optional[str] = Field(
+        default=None, example="Framing labor & materials"
+    )
+
+    quantity: Optional[float] = Field(default=None, example=1.0)
+    unit_cost: Optional[float] = Field(default=None, example=45000.0)
+
+    original_budget: float = Field(default=0, example=45000.0)
+    approved_changes: float = Field(default=0, example=5000.0)
+    committed_cost: float = Field(default=0, example=49000.0)
+    actual_cost: float = Field(default=0, example=46250.0)
+    forecast_cost: float = Field(default=0, example=50500.0)
+
+
+class BudgetItemCreate(BudgetItemBase):
+    """
+    Used when creating a budget item for a project.
+
+    project_id comes from the path (/projects/{project_id}/budget-items).
+    """
+    pass
+
+
+class BudgetItemUpdate(BaseModel):
+    phase: Optional[str] = None
+    category: Optional[str] = None
+    cost_code: Optional[str] = None
+    description: Optional[str] = None
+
+    quantity: Optional[float] = None
+    unit_cost: Optional[float] = None
+
+    original_budget: Optional[float] = None
+    approved_changes: Optional[float] = None
+    committed_cost: Optional[float] = None
+    actual_cost: Optional[float] = None
+    forecast_cost: Optional[float] = None
+
+
+class BudgetItemRead(BudgetItemBase):
+    id: UUID
+    project_id: UUID
+    project_name: Optional[str] = None
+
+    class Config:
+        orm_mode = True
+
+
+class BudgetPhaseBreakdown(BaseModel):
+    phase: str
+    revised_budget: float
+    actual_cost: float
+    forecast_cost: float
+    share: float          # % of total revised budget, 0-1
+    actual_pct: float     # actual / revised, 0-1
+
+
+class BudgetSummary(BaseModel):
+    original_budget: float
+    approved_changes: float
+    revised_budget: float
+    committed_cost: float
+    actual_cost: float
+    forecast_cost: float
+    variance: float
+    variance_pct: float   # variance / revised
+
+
+class ProjectBudgetResponse(BaseModel):
+    project_id: UUID
+    project_name: str
+
+    summary: BudgetSummary
+    items: List[BudgetItemRead]
+    phase_breakdown: List[BudgetPhaseBreakdown]
+    
+# ---------------------------------------------------------
+# Calendar Models
+# ---------------------------------------------------------
+
+class MyEventType(str, Enum):
+    GENERAL = "GENERAL"
+    MEETING = "MEETING"
+    INSPECTION = "INSPECTION"
+
+class MyEventCreate(BaseModel):
+    title: str
+    description: Optional[str] = None
+    location: Optional[str] = None
+    event_type: MyEventType = MyEventType.GENERAL
+    start: datetime
+    end: Optional[datetime] = None
+    is_all_day: bool = False
+    project_id: Optional[UUID] = None
+
+
+class MyEventRead(BaseModel):
+    id: UUID
+    title: str
+    start: datetime
+    end: Optional[datetime] = None
+    project_id: Optional[UUID] = None
+    project_name: Optional[str] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
+
+    class Config:
+        orm_mode = True
+
+
+class CalendarEventRead(BaseModel):
+    """
+    Unified event type used by the /api/calendar/events endpoint.
+    Matches your frontend CalendarEvent shape.
+    """
+    id: UUID
+    title: str
+    start: datetime
+    end: Optional[datetime] = None
+    source: Literal["my", "project"]
+    project_id: Optional[UUID] = None
+    project_name: Optional[str] = None
+    location: Optional[str] = None    

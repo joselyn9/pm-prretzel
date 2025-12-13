@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app import models, schemas, deps
-
+from app.graph import app_graph, ChatState
 # THIS is what main.py imports: `router`
 router = APIRouter(
     prefix="/projects",
@@ -23,10 +23,13 @@ async def project_assistant_chat(
     """
     Project-aware AI assistant endpoint.
 
+    Flow:
     - Ensures project exists
     - Ensures user is a member
     - Logs user message in `messages`
-    - Generates assistant reply (placeholder for LangGraph)
+    - Builds ChatState from recent conversation (user + assistant messages)
+    - Sends ChatState through LangGraph `app_graph` (Pretzel Assistant)
+    - Extracts latest assistant reply
     - Logs assistant message + AI run in `ai_run_logs`
     """
 
@@ -61,21 +64,78 @@ async def project_assistant_chat(
         message_type="user",
     )
     db.add(user_msg)
-    db.flush()  # get generated ID without full commit
+    db.flush()  # get generated ID; also makes it visible for subsequent queries
 
-    # ----- Call AI (placeholder for LangGraph integration) -----
-    role_name = membership.role.name if membership.role else "Collaborator"
-
-    # TODO: plug in real LangGraph call here.
-    ai_text = (
-        f"[Pretzel Assistant for '{project.name}' as {role_name}] "
-        f"You said: {payload.message}"
+    # ----- Fetch recent conversation for this project -----
+    # We'll feed the last N messages (user + assistant) into the graph.
+    history_q = (
+        db.query(models.Message)
+        .filter(
+            models.Message.project_id == project_id,
+            models.Message.message_type.in_(["user", "assistant"]),
+        )
+        .order_by(models.Message.created_at.asc())
+        .limit(100)
     )
+
+    history_rows = history_q.all()
+
+    # Convert DB messages -> ChatState.messages format: "USER: ..." / "ASSISTANT: ..."
+    chat_history: list[str] = []
+    for m in history_rows:
+        if m.message_type == "user":
+            chat_history.append(f"USER: {m.content}")
+        else:
+            chat_history.append(f"ASSISTANT: {m.content}")
+
+    # Role key (used in graph for role-aware behavior, e.g., cost visibility)
+    role_key = membership.role.key if membership.role else None
+
+    # ----- Build ChatState for the graph -----
+    state: ChatState = {
+        "messages": chat_history,
+        "projectId": str(project.id),
+        "userId": str(current_user.id),
+        "roleKey": role_key,
+    }
+
+    # ----- Call LangGraph Pretzel Assistant -----
+    try:
+        # If you later switch to async graph, use: await app_graph.ainvoke(state)
+        result_state: ChatState = app_graph.invoke(state)
+    except Exception as e:
+        # You can add logging here
+        raise HTTPException(
+            status_code=500,
+            detail=f"Pretzel Assistant error: {e}",
+        )
+
+    # ----- Extract latest assistant reply from result_state -----
+    if not result_state["messages"]:
+        raise HTTPException(
+            status_code=500,
+            detail="Assistant returned empty message history.",
+        )
+
+    last_raw = result_state["messages"][-1]
+    lower = last_raw.lower()
+
+    if lower.startswith("assistant:"):
+        ai_text = last_raw[10:].strip()
+    elif lower.startswith("user:"):
+        # If somehow the last message is a user line, we treat it as an error.
+        raise HTTPException(
+            status_code=500,
+            detail="Assistant did not produce a reply.",
+        )
+    else:
+        # Fallback: no prefix present, assume it's the assistant content
+        ai_text = last_raw.strip()
 
     # ----- Save assistant message -----
     ai_msg = models.Message(
         project_id=project.id,
-        sender_id=None,
+        sender_id=None,  # system/assistant
         content=ai_text,
         message_type="assistant",
     )
@@ -87,7 +147,7 @@ async def project_assistant_chat(
         user_id=current_user.id,
         input_message=payload.message,
         output_message=ai_text,
-        tools_used=None,
+        tools_used=None,  # can be populated later when you track tool usage
     )
     db.add(run_log)
 
@@ -103,7 +163,9 @@ async def project_assistant_chat(
         assistant_message_id=str(ai_msg.id),
         run_id=str(run_log.id),
     )
-# app/assistant_routes.py (add below project_assistant_chat)
+
+
+# app/assistant_routes.py (history endpoint remains basically the same)
 
 @router.get("/{project_id}/assistant/history", response_model=schemas.ProjectAssistantHistoryResponse)
 async def get_project_assistant_history(

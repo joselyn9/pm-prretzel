@@ -3,9 +3,11 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy import func as sa_func
 from sqlalchemy.orm import Session
+from app.dependencies.storage import get_storage_service
+from app.services.storage import StorageService
 
 from app.deps import get_db, get_current_user
 from app import models, schemas
@@ -63,7 +65,8 @@ def build_project_summary(
 ) -> schemas.ProjectWithRoleSummary:
     """
     Compute the ProjectWithRoleSummary DTO for a single project,
-    including completion %, today's activities, and unread messages.
+    including completion %, today's activities, unread messages,
+    and full address fields.
     """
     today = date.today()
 
@@ -166,7 +169,6 @@ def build_project_summary(
 
     # ---- Status key ----
     status_key: str | None = None
-    # If you added ProjectStatus, prefer its key; otherwise fall back to string status.
     if getattr(project, "status_ref", None) is not None and getattr(
         project.status_ref, "key", None
     ):
@@ -174,7 +176,16 @@ def build_project_summary(
     elif project.status:
         status_key = project.status
 
-    # 🔹 NEW: project_type, end_date, is_owner
+    # ---- Address normalization (this is the important new bit) ----
+    address_line1 = getattr(project, "address_line1", None)
+    if address_line1 is None and hasattr(project, "address1"):
+        address_line1 = getattr(project, "address1")
+
+    address_line2 = getattr(project, "address_line2", None)
+    if address_line2 is None and hasattr(project, "address2"):
+        address_line2 = getattr(project, "address2")
+
+    # ---- Final DTO ----
     return schemas.ProjectWithRoleSummary(
         project_id=project.id,
         project_name=project.name,
@@ -182,8 +193,8 @@ def build_project_summary(
         status=status_key,
         role_key=role_key,
         role_name=role_name,
-        address_line1=getattr(project, "address_line1", None),
-        address_line2=getattr(project, "address_line2", None),
+        address_line1=address_line1,
+        address_line2=address_line2,
         city=project.city,
         state=project.state,
         postal_code=project.postal_code,
@@ -196,6 +207,7 @@ def build_project_summary(
         end_date=getattr(project, "end_date", None),
         is_owner=(project.created_by_id == current_user.id),
     )
+
 
 
 # ---------- ROUTES: PROJECTS ----------
@@ -448,10 +460,11 @@ def update_project(
     current_user: models.User = Depends(get_current_user),
 ):
     """
-    Update a project (name, description, status, address, type, end date).
+    Update a project (name, details, status, address, type, end date).
     Logs changes in AuditLog.
 
-    🔹 Only the project creator is allowed to update.
+    NOTE (dev): any member on the project can update for now.
+    Tighten this later to creator / owner / coordinator as needed.
     """
 
     row = (
@@ -476,47 +489,78 @@ def update_project(
     )
 
     if not row:
-        raise HTTPException(status_code=404, detail="Project not found or not accessible")
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found or not accessible",
+        )
 
     project, role_key, role_name = row
 
-    # 🔹 Enforce creator-only updates
-    if project.created_by_id != current_user.id:
-        raise HTTPException(
-            status_code=403,
-            detail="Only the project creator can update this project.",
-        )
+    # 🔓 DEV: allow any member to update
+    # If you want to re-enable creator-only later, bring this back:
+    # if project.created_by_id != current_user.id:
+    #     raise HTTPException(
+    #         status_code=403,
+    #         detail="Only the project creator can update this project.",
+    #     )
 
     changes: Dict[str, Dict[str, Any]] = {}
 
     def apply(field: str, new_value: Any):
-        old_value = getattr(project, field)
-        if new_value is not None and new_value != old_value:
+        """Only apply and log if value is not None and actually changed."""
+        if new_value is None:
+            return
+        old_value = getattr(project, field, None)
+        if new_value != old_value:
             setattr(project, field, new_value)
             changes[field] = {"old": old_value, "new": new_value}
 
-    apply("name", payload.name)
+    # ✅ Name (support alias from project_name if you ever add it to the schema)
+    name_to_apply = payload.name or getattr(payload, "project_name", None)
+    apply("name", name_to_apply)
+
+    # ✅ Details / description
     apply("description", payload.description)
+
+    # ✅ Address + location
+    #   (make sure schemas.ProjectUpdateRequest has these fields as Optional[str])
+    if hasattr(payload, "address_line1"):
+        apply("address_line1", payload.address_line1)
+
+    if hasattr(payload, "address_line2"):
+        apply("address_line2", payload.address_line2)
+
     apply("city", payload.city)
     apply("state", payload.state)
     apply("postal_code", payload.postal_code)
 
-    # 🔹 NEW: project_type
+    # ✅ Project type
     if hasattr(payload, "project_type"):
         apply("project_type", payload.project_type)
 
-    # 🔹 NEW: end_date (normalized)
+    # ✅ End date (normalized)
     if getattr(payload, "end_date", None) is not None:
         try:
             new_end_date = _to_date(payload.end_date)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
+
         old_end_date = getattr(project, "end_date", None)
+
         if new_end_date != old_end_date:
             project.end_date = new_end_date
-            changes["end_date"] = {"old": old_end_date, "new": new_end_date}
 
-    # Status handling (normalized + string)
+            def _to_iso(d):
+                if isinstance(d, (date, datetime)):
+                    return d.isoformat()
+                return d
+
+            changes["end_date"] = {
+                "old": _to_iso(old_end_date),
+                "new": _to_iso(new_end_date),
+            }
+
+    # ✅ Status handling (normalize + sync status_id)
     if payload.status is not None:
         status_key = payload.status.upper()
         old_status = project.status
@@ -524,6 +568,7 @@ def update_project(
 
         old_status_id = getattr(project, "status_id", None)
         new_status_id = old_status_id
+
         if hasattr(models, "ProjectStatus"):
             status_row = (
                 db.query(models.ProjectStatus)
@@ -541,6 +586,22 @@ def update_project(
         if old_status_id != new_status_id:
             changes["status_id"] = {"old": old_status_id, "new": new_status_id}
 
+    # ✅ Audit log if anything changed
+    
+    
+    def _normalize_for_json(value):
+        if isinstance(value, (date, datetime)):
+            return value.isoformat()
+        if isinstance(value, UUID):
+            return str(value)
+        if isinstance(value, dict):
+            return {k: _normalize_for_json(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [_normalize_for_json(v) for v in value]
+        return value
+
+    normalized_changes = _normalize_for_json(changes)
+    
     if changes:
         log_action(
             db=db,
@@ -549,7 +610,7 @@ def update_project(
             entity_type="Project",
             entity_id=project.id,
             project_id=project.id,
-            metadata={"changes": changes},
+            metadata={"changes": normalized_changes},
         )
 
     db.commit()
@@ -562,6 +623,7 @@ def update_project(
         role_name=role_name,
         current_user=current_user,
     )
+
 
 
 @router.get(
@@ -1404,3 +1466,134 @@ def mark_project_messages_read(
         "project_id": str(project_id),
         "messages_marked": created_count,
     }
+
+@router.post("/upload")
+async def upload_project_document(
+    project_id: str,
+    file: UploadFile = File(...),
+    storage: StorageService = Depends(get_storage_service),
+):
+    key = f"projects/{project_id}/docs/{file.filename}"
+
+    url = storage.upload_file(
+        key=key,
+        file_obj=file.file,
+        content_type=file.content_type or "application/octet-stream",
+    )
+
+    # here you’d create the ProjectDocument DB row using `key`, `url`, etc.
+    # ...
+    return {"url": url}
+
+@router.get("/{project_id}/text-notes", response_model=List[schemas.ProjectTextNoteRead])
+def list_project_text_notes(
+    project_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    project = (
+        db.query(models.Project)
+        .filter(models.Project.id == project_id)
+        .first()
+    )
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    notes = (
+        db.query(models.ProjectTextNote)
+        .filter(models.ProjectTextNote.project_id == project_id)
+        .order_by(models.ProjectTextNote.created_at.desc())
+        .all()
+    )
+    return notes
+
+
+@router.post(
+    "/{project_id}/text-notes",
+    response_model=schemas.ProjectTextNoteRead,
+    status_code=201,
+)
+def create_project_text_note(
+    project_id: UUID,
+    payload: schemas.ProjectTextNoteCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    project = (
+        db.query(models.Project)
+        .filter(models.Project.id == project_id)
+        .first()
+    )
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    note = models.ProjectTextNote(
+        project_id=project_id,
+        title=payload.title,
+        content=payload.content,
+        created_by_id=current_user.id,
+    )
+    db.add(note)
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+@router.patch(
+    "/{project_id}/text-notes/{note_id}",
+    response_model=schemas.ProjectTextNoteRead,
+)
+def update_project_text_note(
+    project_id: UUID,
+    note_id: UUID,
+    payload: schemas.ProjectTextNoteUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    note = (
+        db.query(models.ProjectTextNote)
+        .filter(
+            models.ProjectTextNote.id == note_id,
+            models.ProjectTextNote.project_id == project_id,
+        )
+        .first()
+    )
+
+    if not note:
+        raise HTTPException(status_code=404, detail="Note not found")
+
+    if payload.title is not None:
+        note.title = payload.title
+    if payload.content is not None:
+        note.content = payload.content
+
+    db.commit()
+    db.refresh(note)
+    return note
+
+
+@router.delete(
+    "/{project_id}/text-notes/{note_id}",
+    status_code=204,
+)
+def delete_project_text_note(
+    project_id: UUID,
+    note_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    note = (
+        db.query(models.ProjectTextNote)
+        .filter(
+            models.ProjectTextNote.id == note_id,
+            models.ProjectTextNote.project_id == project_id,
+        )
+        .first()
+    )
+
+    if not note:
+        raise HTTPException(status_code=404, detail="Note not found")
+
+    db.delete(note)
+    db.commit()
+
