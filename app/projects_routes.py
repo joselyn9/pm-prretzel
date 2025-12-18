@@ -3,9 +3,19 @@ from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, UploadFile, File
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    HTTPException,
+    Query,
+    UploadFile,
+    File,
+    status,
+)
+from pydantic import BaseModel
 from sqlalchemy import func as sa_func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from app.dependencies.storage import get_storage_service
 from app.services.storage import StorageService
 
@@ -56,21 +66,58 @@ def _to_date(value: Any) -> date:
     raise ValueError(f"Cannot interpret value as date: {value!r}")
 
 
+def get_project_role_by_key(db: Session, key: str) -> models.ProjectRole:
+    """
+    Look up a project role row by its key, e.g. 'PROJECT_OWNER'.
+    Assumes models.ProjectRole is mapped to the project_roles table.
+    """
+    project_role = db.query(models.ProjectRole).filter(models.ProjectRole.key == key).first()
+    if not project_role:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Project role '{key}' is not configured.",
+        )
+    return project_role
+
+
+def get_member_and_role(
+    db: Session,
+    project_id: UUID,
+    user_id: UUID,
+) -> tuple[models.ProjectMember, Optional[models.ProjectRole]]:
+    """
+    Returns (ProjectMember, ProjectRole) for a given user in a project.
+    ProjectRole may be None if project_role_id is null.
+    """
+    row = (
+        db.query(models.ProjectMember, models.ProjectRole)
+        .outerjoin(models.ProjectRole, models.ProjectMember.project_role_id == models.ProjectRole.id)
+        .filter(
+            models.ProjectMember.project_id == project_id,
+            models.ProjectMember.user_id == user_id,
+        )
+        .first()
+    )
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not a member of this project.",
+        )
+    member, project_role = row
+    return member, project_role
+
+
 def build_project_summary(
     db: Session,
     project: models.Project,
     role_key: str | None,
     role_name: str | None,
     current_user: models.User,
+    membership_id: int | None = None,   # 👈 add this
 ) -> schemas.ProjectWithRoleSummary:
-    """
-    Compute the ProjectWithRoleSummary DTO for a single project,
-    including completion %, today's activities, unread messages,
-    and full address fields.
-    """
     today = date.today()
 
-    # ---- Completion percentage based on ActivitySchedule rows ----
+    # ---- completion % ----
     total_schedules = (
         db.query(models.ActivitySchedule)
         .filter(models.ActivitySchedule.project_id == project.id)
@@ -92,7 +139,7 @@ def build_project_summary(
         else 0.0
     )
 
-    # ---- Today's activities (schedules whose scheduled_start_date == today) ----
+    # ---- today's activities (unchanged logic) ----
     todays_rows = (
         db.query(
             models.ActivitySchedule,
@@ -118,7 +165,6 @@ def build_project_summary(
     )
 
     todays_summaries: list[schemas.ProjectActivityTodaySummary] = []
-
     for sched, activity, pm, user in todays_rows:
         member_name: str | None = None
         member_on_site = False
@@ -126,7 +172,6 @@ def build_project_summary(
         if pm is not None and user is not None:
             member_name = user.full_name or user.email or None
 
-            # "On site" = open check-in for this member today
             open_checkin_exists = (
                 db.query(models.MemberCheckIn)
                 .filter(
@@ -149,7 +194,7 @@ def build_project_summary(
             )
         )
 
-    # ---- Unread messages flag ----
+    # ---- unread messages flag (unchanged) ----
     sub_read = (
         db.query(models.MessageRead.message_id)
         .filter(models.MessageRead.user_id == current_user.id)
@@ -167,7 +212,7 @@ def build_project_summary(
         > 0
     )
 
-    # ---- Status key ----
+    # ---- status key ----
     status_key: str | None = None
     if getattr(project, "status_ref", None) is not None and getattr(
         project.status_ref, "key", None
@@ -176,7 +221,7 @@ def build_project_summary(
     elif project.status:
         status_key = project.status
 
-    # ---- Address normalization (this is the important new bit) ----
+    # ---- address normalization ----
     address_line1 = getattr(project, "address_line1", None)
     if address_line1 is None and hasattr(project, "address1"):
         address_line1 = getattr(project, "address1")
@@ -185,14 +230,22 @@ def build_project_summary(
     if address_line2 is None and hasattr(project, "address2"):
         address_line2 = getattr(project, "address2")
 
-    # ---- Final DTO ----
+    # planned + actual dates
+    start_date = getattr(project, "start_date", None)
+    end_date = getattr(project, "end_date", None)
+    actual_start_date = getattr(project, "actual_start_date", None)
+    actual_end_date = getattr(project, "actual_end_date", None)
+
     return schemas.ProjectWithRoleSummary(
+        membership_id=membership_id,  # 👈 NEW
+
         project_id=project.id,
         project_name=project.name,
         description=project.description,
         status=status_key,
         role_key=role_key,
         role_name=role_name,
+
         address_line1=address_line1,
         address_line2=address_line2,
         city=project.city,
@@ -200,11 +253,17 @@ def build_project_summary(
         postal_code=project.postal_code,
         latitude=project.latitude,
         longitude=project.longitude,
+
         completion_percentage=completion_percentage,
         has_unread_messages=unread_exists,
         todays_activities=todays_summaries,
         project_type=getattr(project, "project_type", None),
-        end_date=getattr(project, "end_date", None),
+
+        start_date=start_date,
+        end_date=end_date,
+        actual_start_date=actual_start_date,
+        actual_end_date=actual_end_date,
+
         is_owner=(project.created_by_id == current_user.id),
     )
 
@@ -221,6 +280,8 @@ def create_project(
 ):
     """
     Create a Project from the new-project intake JSON.
+
+    The creator is automatically added as PROJECT_OWNER for this project.
     """
 
     # --- Infer name & description ----------------------------
@@ -298,22 +359,17 @@ def create_project(
     db.add(project)
     db.flush()  # get project.id before membership
 
-    # --- Make current user a member (as PM if we can) --------
-    pm_role = (
-        db.query(models.Role)
-        .filter(
-            models.Role.key.in_(
-                ["ProjectManager", "project_manager", "pm", "PROJECT_MANAGER"]
-            )
-        )
-        .first()
-    )
+    # --- Make current user the PROJECT_OWNER -----------------
+    owner_project_role = get_project_role_by_key(db, "PROJECT_OWNER")
 
     member = models.ProjectMember(
         project_id=project.id,
         user_id=current_user.id,
-        role_id=pm_role.id if pm_role else None,
+        project_role_id=owner_project_role.id,
     )
+    if hasattr(member, "role_name"):
+        member.role_name = "Project Owner"
+
     db.add(member)
 
     # --- Audit log -------------------------------------------
@@ -353,32 +409,25 @@ def create_project(
     }
 
 
-@router.get(
-    "/projects/my",
-    response_model=List[schemas.ProjectWithRoleSummary],
-)
+@router.get("/projects/my", response_model=List[schemas.ProjectWithRoleSummary])
 def list_my_projects(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """
-    Return all projects where the current user is a member,
-    plus their role, completion %, today's activities, and unread flag.
-    """
-
     rows = (
         db.query(
+            models.ProjectMember.id.label("membership_id"),
             models.Project,
-            models.Role.key.label("role_key"),
-            models.Role.name.label("role_name"),
+            models.ProjectRole.key.label("role_key"),
+            models.ProjectRole.name.label("role_name"),
         )
         .join(
-            models.ProjectMember,
+            models.Project,
             models.ProjectMember.project_id == models.Project.id,
         )
         .outerjoin(
-            models.Role,
-            models.Role.id == models.ProjectMember.role_id,
+            models.ProjectRole,
+            models.ProjectRole.id == models.ProjectMember.project_role_id,
         )
         .filter(models.ProjectMember.user_id == current_user.id)
         .order_by(models.Project.created_at.desc())
@@ -387,7 +436,7 @@ def list_my_projects(
 
     summaries: list[schemas.ProjectWithRoleSummary] = []
 
-    for project, role_key, role_name in rows:
+    for membership_id, project, role_key, role_name in rows:
         summaries.append(
             build_project_summary(
                 db=db,
@@ -395,38 +444,36 @@ def list_my_projects(
                 role_key=role_key,
                 role_name=role_name,
                 current_user=current_user,
+                membership_id=membership_id,
             )
         )
 
     return summaries
 
 
-@router.get(
-    "/projects/{project_id}",
-    response_model=schemas.ProjectWithRoleSummary,
-)
+
+
+
+@router.get("/projects/{project_id}", response_model=schemas.ProjectWithRoleSummary)
 def get_project(
     project_id: UUID,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """
-    Return a single project summary for the current user.
-    """
-
     row = (
         db.query(
+            models.ProjectMember.id.label("membership_id"),
             models.Project,
-            models.Role.key.label("role_key"),
-            models.Role.name.label("role_name"),
+            models.ProjectRole.key.label("role_key"),
+            models.ProjectRole.name.label("role_name"),
         )
         .join(
-            models.ProjectMember,
+            models.Project,
             models.ProjectMember.project_id == models.Project.id,
         )
         .outerjoin(
-            models.Role,
-            models.Role.id == models.ProjectMember.role_id,
+            models.ProjectRole,
+            models.ProjectRole.id == models.ProjectMember.project_role_id,
         )
         .filter(
             models.Project.id == project_id,
@@ -438,7 +485,7 @@ def get_project(
     if not row:
         raise HTTPException(status_code=404, detail="Project not found or not accessible")
 
-    project, role_key, role_name = row
+    membership_id, project, role_key, role_name = row
 
     return build_project_summary(
         db=db,
@@ -446,7 +493,9 @@ def get_project(
         role_key=role_key,
         role_name=role_name,
         current_user=current_user,
+        membership_id=membership_id,
     )
+
 
 
 @router.patch(
@@ -463,23 +512,23 @@ def update_project(
     Update a project (name, details, status, address, type, end date).
     Logs changes in AuditLog.
 
-    NOTE (dev): any member on the project can update for now.
-    Tighten this later to creator / owner / coordinator as needed.
+    NOTE: right now any member can update. Later we can restrict
+    to PROJECT_OWNER / PROJECT_CO_OWNER based on role_key.
     """
 
     row = (
         db.query(
             models.Project,
-            models.Role.key.label("role_key"),
-            models.Role.name.label("role_name"),
+            models.ProjectRole.key.label("role_key"),
+            models.ProjectRole.name.label("role_name"),
         )
         .join(
             models.ProjectMember,
             models.ProjectMember.project_id == models.Project.id,
         )
         .outerjoin(
-            models.Role,
-            models.Role.id == models.ProjectMember.role_id,
+            models.ProjectRole,
+            models.ProjectRole.id == models.ProjectMember.project_role_id,
         )
         .filter(
             models.Project.id == project_id,
@@ -496,14 +545,6 @@ def update_project(
 
     project, role_key, role_name = row
 
-    # 🔓 DEV: allow any member to update
-    # If you want to re-enable creator-only later, bring this back:
-    # if project.created_by_id != current_user.id:
-    #     raise HTTPException(
-    #         status_code=403,
-    #         detail="Only the project creator can update this project.",
-    #     )
-
     changes: Dict[str, Dict[str, Any]] = {}
 
     def apply(field: str, new_value: Any):
@@ -515,15 +556,14 @@ def update_project(
             setattr(project, field, new_value)
             changes[field] = {"old": old_value, "new": new_value}
 
-    # ✅ Name (support alias from project_name if you ever add it to the schema)
+    # Name
     name_to_apply = payload.name or getattr(payload, "project_name", None)
     apply("name", name_to_apply)
 
-    # ✅ Details / description
+    # Description
     apply("description", payload.description)
 
-    # ✅ Address + location
-    #   (make sure schemas.ProjectUpdateRequest has these fields as Optional[str])
+    # Address
     if hasattr(payload, "address_line1"):
         apply("address_line1", payload.address_line1)
 
@@ -534,11 +574,11 @@ def update_project(
     apply("state", payload.state)
     apply("postal_code", payload.postal_code)
 
-    # ✅ Project type
+    # Project type
     if hasattr(payload, "project_type"):
         apply("project_type", payload.project_type)
 
-    # ✅ End date (normalized)
+    # End date
     if getattr(payload, "end_date", None) is not None:
         try:
             new_end_date = _to_date(payload.end_date)
@@ -560,7 +600,7 @@ def update_project(
                 "new": _to_iso(new_end_date),
             }
 
-    # ✅ Status handling (normalize + sync status_id)
+    # Status
     if payload.status is not None:
         status_key = payload.status.upper()
         old_status = project.status
@@ -586,9 +626,6 @@ def update_project(
         if old_status_id != new_status_id:
             changes["status_id"] = {"old": old_status_id, "new": new_status_id}
 
-    # ✅ Audit log if anything changed
-    
-    
     def _normalize_for_json(value):
         if isinstance(value, (date, datetime)):
             return value.isoformat()
@@ -601,7 +638,7 @@ def update_project(
         return value
 
     normalized_changes = _normalize_for_json(changes)
-    
+
     if changes:
         log_action(
             db=db,
@@ -623,7 +660,6 @@ def update_project(
         role_name=role_name,
         current_user=current_user,
     )
-
 
 
 @router.get(
@@ -652,20 +688,21 @@ def get_project_members(
 
     rows = (
         db.query(
+            models.ProjectMember.id.label("membership_id"),
             models.User.id.label("user_id"),
             models.User.full_name,
             models.User.email,
             models.User.phone_number,
-            models.Role.key.label("role_key"),
-            models.Role.name.label("role_name"),
+            models.ProjectRole.key.label("role_key"),
+            models.ProjectRole.name.label("role_name"),
         )
         .join(
             models.ProjectMember,
             models.ProjectMember.user_id == models.User.id,
         )
         .outerjoin(
-            models.Role,
-            models.Role.id == models.ProjectMember.role_id,
+            models.ProjectRole,
+            models.ProjectRole.id == models.ProjectMember.project_role_id,
         )
         .filter(models.ProjectMember.project_id == project_id)
         .all()
@@ -673,6 +710,7 @@ def get_project_members(
 
     return [
         schemas.ProjectMemberDetail(
+            membership_id=row.membership_id,
             user_id=row.user_id,
             full_name=row.full_name,
             email=row.email,
@@ -683,6 +721,210 @@ def get_project_members(
         for row in rows
     ]
 
+
+# ---------- MEMBER ROLE MANAGEMENT ----------
+
+
+class ProjectMemberRoleUpdate(BaseModel):
+    role_key: str  # 'PROJECT_OWNER' | 'PROJECT_CO_OWNER' | 'PROJECT_TEAM_MEMBER'
+
+
+@router.post(
+    "/projects/{project_id}/members/{member_id}/role",
+    response_model=schemas.ProjectMemberDetail,
+)
+def update_project_member_role(
+    project_id: UUID,
+    member_id: int,
+    payload: ProjectMemberRoleUpdate = Body(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    Change a member's project role (Owner / Co-Owner / Team Member).
+
+    Rules:
+    - Only Owner or Co-Owner can call this.
+    - Only Owner can:
+        * Promote to Co-Owner
+        * Transfer ownership (make someone else Owner)
+    - At most 1 Owner and 1 Co-Owner per project.
+    """
+
+    # 1) Ensure current user belongs to this project
+    current_member, current_project_role = get_member_and_role(db, project_id, current_user.id)
+    current_role_key = current_project_role.key if current_project_role else None
+
+    if current_role_key not in {"PROJECT_OWNER", "PROJECT_CO_OWNER"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to manage member roles.",
+        )
+
+    # 2) Resolve target role
+    target_role_key = payload.role_key.strip().upper()
+
+    if target_role_key not in {
+        "PROJECT_OWNER",
+        "PROJECT_CO_OWNER",
+        "PROJECT_TEAM_MEMBER",
+    }:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid role_key. Must be PROJECT_OWNER, PROJECT_CO_OWNER, or PROJECT_TEAM_MEMBER.",
+        )
+
+    target_project_role = get_project_role_by_key(db, target_role_key)
+
+    # 3) Load target member row
+    target_member = (
+        db.query(models.ProjectMember)
+        .filter(
+            models.ProjectMember.id == member_id,
+            models.ProjectMember.project_id == project_id,
+        )
+        .first()
+    )
+    if not target_member:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Project member not found.",
+        )
+
+    is_self_target = (target_member.user_id == current_user.id)
+
+    # 4) Apply business rules
+
+    if target_role_key == "PROJECT_OWNER":
+        # Only current Owner can transfer ownership
+        if current_role_key != "PROJECT_OWNER":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the Project Owner can transfer ownership.",
+            )
+
+        # Find existing owner
+        existing_owner = (
+            db.query(models.ProjectMember, models.ProjectRole)
+            .join(models.ProjectRole, models.ProjectMember.project_role_id == models.ProjectRole.id)
+            .filter(
+                models.ProjectMember.project_id == project_id,
+                models.ProjectRole.key == "PROJECT_OWNER",
+            )
+            .first()
+        )
+
+        co_project_role = (
+            db.query(models.ProjectRole)
+            .filter(models.ProjectRole.key == "PROJECT_CO_OWNER")
+            .first()
+        )
+        if not co_project_role:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="PROJECT_CO_OWNER role not configured.",
+            )
+
+        if existing_owner:
+            prev_owner_member, _ = existing_owner
+            if prev_owner_member.id != target_member.id:
+                prev_owner_member.project_role_id = co_project_role.id
+                if hasattr(prev_owner_member, "role_name"):
+                    prev_owner_member.role_name = "Co-Owner"
+
+        target_member.project_role_id = target_project_role.id
+        if hasattr(target_member, "role_name"):
+            target_member.role_name = "Project Owner"
+
+    elif target_role_key == "PROJECT_CO_OWNER":
+        # Only Owner can promote to Co-Owner
+        if current_role_key != "PROJECT_OWNER":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the Project Owner can assign a Co-Owner.",
+            )
+
+        # Ensure there isn't already a Co-Owner
+        existing_co = (
+            db.query(models.ProjectMember, models.ProjectRole)
+            .join(models.ProjectRole, models.ProjectMember.project_role_id == models.ProjectRole.id)
+            .filter(
+                models.ProjectMember.project_id == project_id,
+                models.ProjectRole.key == "PROJECT_CO_OWNER",
+            )
+            .first()
+        )
+        if existing_co and existing_co[0].id != target_member.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This project already has a Co-Owner.",
+            )
+
+        target_member.project_role_id = target_project_role.id
+        if hasattr(target_member, "role_name"):
+            target_member.role_name = "Co-Owner"
+
+    elif target_role_key == "PROJECT_TEAM_MEMBER":
+        # Owner & Co-Owner can set Team Member roles
+        if current_role_key not in {"PROJECT_OWNER", "PROJECT_CO_OWNER"}:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to change member roles.",
+            )
+
+        # Protect against removing the only Owner without transfer
+        if is_self_target and current_role_key == "PROJECT_OWNER":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Transfer ownership to another member before removing yourself as Owner.",
+            )
+
+        target_member.project_role_id = target_project_role.id
+        if hasattr(target_member, "role_name"):
+            target_member.role_name = "Team Member"
+
+    db.add(target_member)
+    db.commit()
+
+    # Reload with user + role info to return consistent DTO
+    row = (
+        db.query(
+            models.User.id.label("user_id"),
+            models.User.full_name,
+            models.User.email,
+            models.User.phone_number,
+            models.ProjectRole.key.label("role_key"),
+            models.ProjectRole.name.label("role_name"),
+        )
+        .join(
+            models.ProjectMember,
+            models.ProjectMember.user_id == models.User.id,
+        )
+        .outerjoin(
+            models.ProjectRole,
+            models.ProjectRole.id == models.ProjectMember.project_role_id,
+        )
+        .filter(
+            models.ProjectMember.id == member_id,
+            models.ProjectMember.project_id == project_id,
+        )
+        .first()
+    )
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to reload updated project member.",
+        )
+
+    return schemas.ProjectMemberDetail(
+        user_id=row.user_id,
+        full_name=row.full_name,
+        email=row.email,
+        phone_number=row.phone_number,
+        role_key=row.role_key,
+        role_name=row.role_name,
+    )
 
 # ---------- ACTIVITY CATALOG + SCHEDULING ----------
 
@@ -1263,9 +1505,66 @@ def check_out(
         "notes": checkin.notes,
     }
 
+@router.post(
+    "/projects/{project_id}/activity-schedules/{activity_schedule_id}/assignments",
+    response_model=schemas.ActivityScheduleRead,
+)
+def assign_activity(
+    project_id: UUID,
+    activity_schedule_id: UUID,
+    payload: schemas.ActivityAssignmentCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    # ✅ permission: owner/co-owner
+    membership = (
+        db.query(models.ProjectMember)
+        .options(joinedload(models.ProjectMember.project_role))
+        .filter(
+            models.ProjectMember.project_id == project_id,
+            models.ProjectMember.user_id == current_user.id
+        )
+        .first()
+    )
+    if not membership or membership.project_role.key not in ("PROJECT_OWNER", "PROJECT_CO_OWNER"):
+        raise HTTPException(status_code=403, detail="Not authorized.")
+
+    # Find the activity schedule with eager loading
+    activity_schedule = (
+        db.query(models.ActivitySchedule)
+        .options(
+            joinedload(models.ActivitySchedule.activity),  # 👈 Add this
+            joinedload(models.ActivitySchedule.project_member)  # 👈 And this if needed
+        )
+        .filter(
+            models.ActivitySchedule.id == activity_schedule_id,
+            models.ActivitySchedule.project_id == project_id
+        )
+        .first()
+    )
+    if not activity_schedule:
+        raise HTTPException(status_code=404, detail="Activity schedule not found.")
+
+    # Validate target membership belongs to same project
+    target_member = (
+        db.query(models.ProjectMember)
+        .filter(
+            models.ProjectMember.id == payload.membership_id,
+            models.ProjectMember.project_id == project_id
+        )
+        .first()
+    )
+    if not target_member:
+        raise HTTPException(status_code=404, detail="Member not found.")
+
+    # Update the activity_schedule with the assigned member
+    activity_schedule.project_member_id = payload.membership_id
+    
+    db.commit()
+    db.refresh(activity_schedule)
+    return activity_schedule
 
 # ---------- MESSAGES: list, create, mark read ----------
-
 
 @router.get(
     "/projects/{project_id}/messages",
@@ -1481,7 +1780,7 @@ async def upload_project_document(
         content_type=file.content_type or "application/octet-stream",
     )
 
-    # here you’d create the ProjectDocument DB row using `key`, `url`, etc.
+    # here you'd create the ProjectDocument DB row using `key`, `url`, etc.
     # ...
     return {"url": url}
 
@@ -1596,4 +1895,5 @@ def delete_project_text_note(
 
     db.delete(note)
     db.commit()
-
+    
+    

@@ -18,6 +18,7 @@ from sqlalchemy import (
     Date,
     Enum as SAEnum,
     Numeric,
+    Index,
 )
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -38,6 +39,7 @@ class User(Base):
     full_name = Column(String(255), nullable=True)
     company_name = Column(String(255), nullable=True)
     preferred_language = Column(String(8), nullable=False, server_default="en")
+    avatar_url = Column(String(500), nullable=True)
 
     password_hash = Column(String(255), nullable=True)
     is_active = Column(Boolean, nullable=False, default=True)
@@ -126,8 +128,11 @@ class Project(Base):
     )
 
     # 🔹 Project metadata
-    project_type = Column(String(50), nullable=True)  # "NewBuild", "MajorRenovation", etc.
-    end_date = Column(Date, nullable=True)            # target completion date
+    project_type = Column(String(50), nullable=True)  
+    start_date = Column(Date, nullable=True)
+    end_date = Column(Date, nullable=True)
+    actual_start_date = Column(Date, nullable=True)
+    actual_end_date = Column(Date, nullable=True)           
 
     # Location fields (for weather + mapping)
     address_line1 = Column(String(255), nullable=True)
@@ -211,21 +216,11 @@ class Permission(Base):
     category = Column(String(100), nullable=True)  # e.g. "Project", "Messaging"
     description = Column(Text, nullable=True)
 
-    roles = relationship("RolePermission", back_populates="permission")
+    project_roles = relationship("RolePermission", back_populates="permission")  # ✅ Correct
 
 
-class Role(Base):
-    """
-    Business role in the construction project, like:
-    - PROJECT_MANAGER
-    - ARCHITECT
-    - ENGINEER
-    - FOREMAN
-    - TRADE_PARTNER
-    - HOMEOWNER
-    """
-
-    __tablename__ = "roles"
+class ProjectRole(Base):
+    __tablename__ = "project_roles"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     key = Column(String(100), unique=True, nullable=False, index=True)
@@ -233,39 +228,35 @@ class Role(Base):
     description = Column(Text, nullable=True)
     sort_order = Column(Integer, default=0)
 
-    members = relationship("ProjectMember", back_populates="role")
+    members = relationship("ProjectMember", back_populates="project_role")  
     permissions = relationship(
         "RolePermission",
-        back_populates="role",
+        back_populates="project_role",  
         cascade="all, delete-orphan",
     )
 
 
 class RolePermission(Base):
     """
-    Many-to-many link between Role and Permission.
-    If `allowed` is true, role has that permission.
+    Many-to-many link between project Role and Permission.
+    If `allowed` is true, project role has that permission.
     """
 
     __tablename__ = "role_permissions"
     __table_args__ = (
-        UniqueConstraint("role_id", "permission_id", name="uq_role_permission"),
+        UniqueConstraint("project_role_id", "permission_id", name="uq_role_permission"),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    role_id = Column(Integer, ForeignKey("roles.id"), nullable=False)
+    project_role_id = Column(Integer, ForeignKey("project_roles.id"), nullable=False)
     permission_id = Column(Integer, ForeignKey("permissions.id"), nullable=False)
     allowed = Column(Boolean, nullable=False, default=True)
 
-    role = relationship("Role", back_populates="permissions")
-    permission = relationship("Permission", back_populates="roles")
+    project_role = relationship("ProjectRole", back_populates="permissions")
+    permission = relationship("Permission", back_populates="project_roles")  
 
 
 class ProjectMember(Base):
-    """
-    Links a user to a project and assigns a Role.
-    """
-
     __tablename__ = "project_members"
     __table_args__ = (
         UniqueConstraint("project_id", "user_id", name="uq_project_user"),
@@ -274,11 +265,12 @@ class ProjectMember(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id"), nullable=False)
     user_id = Column(PGUUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
-    role_id = Column(Integer, ForeignKey("roles.id"), nullable=True)
+    project_role_id = Column(Integer, ForeignKey("project_roles.id"), nullable=True)
 
     project = relationship("Project", back_populates="members")
     user = relationship("User", back_populates="memberships")
-    role = relationship("Role", back_populates="members")
+    project_role = relationship("ProjectRole", back_populates="members") 
+
 
     activity_schedules = relationship(
         "ActivitySchedule",
@@ -548,7 +540,44 @@ class Activity(Base):
         back_populates="activity",
         cascade="all, delete-orphan",
     )
+    
+class ActivityMemberAssignment(Base):
+    __tablename__ = "activity_member_assignments"
 
+    id = Column(PGUUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    activity_id = Column(PGUUID(as_uuid=True), ForeignKey("activities.id", ondelete="CASCADE"), nullable=False)
+
+    # ✅ IMPORTANT: your DB has project_members, not project_memberships
+    project_member_id = Column(Integer, ForeignKey("project_members.id", ondelete="CASCADE"), nullable=False)
+
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("activity_id", "project_member_id", name="uq_activity_member_assignment"),
+        Index("ix_activity_assignments_activity_id", "activity_id"),
+        Index("ix_activity_assignments_project_id", "project_id"),
+        Index("ix_activity_assignments_project_member_id", "project_member_id"),
+    )    
+
+class ActivityAssignment(Base):
+    __tablename__ = "activity_assignments"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id"), nullable=False)
+    activity_id = Column(PGUUID(as_uuid=True), ForeignKey("activities.id"), nullable=False)
+
+    # membership_id ties the assignment to a project member record
+    membership_id = Column(Integer, ForeignKey("project_members.id"), nullable=False)
+
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("activity_id", "membership_id", name="uq_activity_member_assignment"),
+        Index("ix_activity_assignments_activity_id", "activity_id"),
+        Index("ix_activity_assignments_project_id", "project_id"),
+    )
 
 class ActivityStatus(PyEnum):
     PLANNED = "PLANNED"

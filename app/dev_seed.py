@@ -19,15 +19,15 @@ def run():
 
         # 2) (Optional) Find a PROJECT_MANAGER role if it exists
         pm_role = (
-            db.query(models.Role)
-            .filter(models.Role.key == "PROJECT_MANAGER")
+            db.query(models.ProjectRole)
+            .filter(models.ProjectRole.key == "PROJECT_MANAGER")
             .first()
         )
 
         if pm_role:
             print(f"Found role PROJECT_MANAGER with id={pm_role.id}")
         else:
-            print("No PROJECT_MANAGER role found. Membership will have no role_id.")
+            print("No PROJECT_MANAGER role found. Membership will have no project_role_id.")
 
         # 3) Create a dev project (projects.id is UUID in your schema)
         project = models.Project(
