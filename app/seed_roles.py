@@ -69,12 +69,12 @@ def seed_roles_and_permissions(db: Session):
     key_to_role = {}
     for key, name, desc, sort_order in roles:
         role = (
-            db.query(models.Role)
-            .filter(models.Role.key == key)
+            db.query(models.ProjectRole)
+            .filter(models.ProjectRole.key == key)
             .first()
         )
         if not role:
-            role = models.Role(
+            role = models.ProjectRole(
                 key=key,
                 name=name,
                 description=desc,

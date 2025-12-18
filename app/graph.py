@@ -10,7 +10,7 @@ from langgraph.graph import StateGraph, END
 
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
-from app.models import Project, ProjectMember, Role, ProjectDocument, ProjectTextNote
+from app.models import Project, ProjectMember, ProjectRole, ProjectDocument, ProjectTextNote
 
 
 load_dotenv()
@@ -758,9 +758,9 @@ def portfolio_overview_node(state: ChatState) -> ChatState:
     db: Session = SessionLocal()
     try:
         rows = (
-            db.query(ProjectMember, Project, Role)
+            db.query(ProjectMember, Project, ProjectRole)
             .join(Project, ProjectMember.project_id == Project.id)
-            .outerjoin(Role, ProjectMember.role_id == Role.id)
+            .outerjoin(ProjectRole, ProjectMember.project_role_id == ProjectRole.id)
             .filter(ProjectMember.user_id == user_uuid)
             .order_by(Project.created_at.desc())
             .all()
@@ -780,13 +780,13 @@ def portfolio_overview_node(state: ChatState) -> ChatState:
         status_counts: Dict[str, int] = {}
         recent_lines: List[str] = []
 
-        for pm, project, role in rows:
+        for pm, project, project_role in rows:
             status = (project.status or "unknown").upper()
             status_counts[status] = status_counts.get(status, 0) + 1
 
         # Top 5 most recent for a quick snapshot
-        for idx, (pm, project, role) in enumerate(rows[:5], start=1):
-            role_label = role.name if role else "No role set"
+        for idx, (pm, project, project_role) in enumerate(rows[:5], start=1):
+            role_label = project_role.name if project_role else "No role set"
             recent_lines.append(
                 f"- {project.name} [{project.status}] — your role: {role_label}"
             )
@@ -796,13 +796,13 @@ def portfolio_overview_node(state: ChatState) -> ChatState:
         )
 
         reply = (
-            "Here’s a quick snapshot of your project portfolio:\n\n"
+            "Here's a quick snapshot of your project portfolio:\n\n"
             f"- Total projects: {total}\n"
             f"- By status: {status_summary}\n\n"
             "Most recent projects:\n"
             + "\n".join(recent_lines)
             + "\n\n"
-            "If you’d like, ask me to zoom into a specific project for a deeper summary "
+            "If you'd like, ask me to zoom into a specific project for a deeper summary "
             "(e.g., 'give me a summary of Dev Sandbox Project')."
         )
     finally:
@@ -886,7 +886,7 @@ def project_info_node(state: ChatState) -> ChatState:
         if can_view_full_team:
             member_lines = []
             for pm in project_members:
-                role_name = pm.role.name if getattr(pm, "role", None) else "No role assigned"
+                role_name = pm.project_role.name if getattr(pm, "project_role", None) else "No role assigned"
                 member_lines.append(f"- {role_name} (user id: {pm.user_id})")
 
             member_block = "\n".join(member_lines) if member_lines else "No members found."

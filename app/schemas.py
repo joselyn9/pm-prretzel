@@ -237,6 +237,13 @@ class ProjectUpdateRequest(BaseModel):
 # -------- Today’s activities summary for project cards --------
 
 
+# app/schemas.py (or wherever this lives)
+from datetime import date
+from typing import List, Optional
+from uuid import UUID
+from pydantic import BaseModel, Field
+
+
 class ProjectActivityTodaySummary(BaseModel):
     id: UUID
     title: str
@@ -245,14 +252,17 @@ class ProjectActivityTodaySummary(BaseModel):
 
 
 class ProjectWithRoleSummary(BaseModel):
+    membership_id: Optional[int] = None
+
     project_id: UUID
     project_name: str
     description: Optional[str] = None
     status: Optional[str] = None
+
     role_key: Optional[str] = None
     role_name: Optional[str] = None
 
-    # 🔹 Location info for dashboard / project cards
+    # Location info
     address_line1: Optional[str] = None
     address_line2: Optional[str] = None
     city: Optional[str] = None
@@ -261,15 +271,22 @@ class ProjectWithRoleSummary(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
 
-    # 🔹 Dashboard extras
+    # Dashboard extras
     completion_percentage: float = 0.0
     has_unread_messages: bool = False
     todays_activities: List[ProjectActivityTodaySummary] = Field(default_factory=list)
-    
+
     project_type: Optional[str] = None
+
+    # Dates
+    start_date: Optional[date] = None
     end_date: Optional[date] = None
+    actual_start_date: Optional[date] = None
+    actual_end_date: Optional[date] = None
 
     is_owner: bool = False
+
+
 
 
 class ProjectAssistantRequest(BaseModel):
@@ -425,6 +442,8 @@ class ActivityScheduleItemCreate(BaseModel):
     scheduled_end_date: Optional[date] = None
 
 
+from pydantic import field_validator, model_validator
+
 class ActivityScheduleRead(BaseModel):
     id: UUID
     project_id: UUID
@@ -438,6 +457,31 @@ class ActivityScheduleRead(BaseModel):
     actual_start_date: Optional[date] = None
     actual_end_date: Optional[date] = None
     status: Optional[str] = None
+
+    model_config = {"from_attributes": True}
+
+    @model_validator(mode='before')
+    @classmethod
+    def extract_activity_fields(cls, data):
+        # If data is an ORM object (ActivitySchedule)
+        if hasattr(data, 'activity'):
+            activity = data.activity
+            # Create a dict with all fields
+            result = {
+                'id': data.id,
+                'project_id': data.project_id,
+                'activity_id': data.activity_id,
+                'activity_name': activity.name if activity else None,
+                'description': activity.description if activity else None,
+                'project_member_id': data.project_member_id,
+                'scheduled_start_date': data.scheduled_start_date,
+                'scheduled_end_date': data.scheduled_end_date,
+                'actual_start_date': data.actual_start_date,
+                'actual_end_date': data.actual_end_date,
+                'status': data.status.value if data.status else None,
+            }
+            return result
+        return data
     
 class ActivityCatalogItem(BaseModel):
     id: UUID
@@ -461,6 +505,19 @@ class ActivityUpdatePayload(BaseModel):
     description: Optional[str] = None
     scheduled_date: Optional[date] = None
     status: Optional[str] = None   # "PLANNED", "SCHEDULED", "COMPLETED", etc.    
+    
+class ActivityAssignmentCreate(BaseModel):
+    membership_id: int
+
+class ActivityAssignmentRead(BaseModel):
+    id: UUID
+    project_id: UUID
+    activity_id: UUID
+    membership_id: int
+    created_at: datetime
+
+    class Config:
+        orm_mode = True    
     
 # ---------------------------------------------------------
 # INVITE CREATION (PM sends)
@@ -574,6 +631,7 @@ class ProjectMemberRead(BaseModel):
 
 
 class ProjectMemberDetail(BaseModel):
+    membership_id: int
     user_id: UUID
     full_name: Optional[str] = None
     email: Optional[EmailStr] = None

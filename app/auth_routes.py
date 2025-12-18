@@ -1,9 +1,13 @@
 # app/auth_routes.py
 
 import os
+import re
+import traceback
+
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from passlib.context import CryptContext
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -23,6 +27,38 @@ GOOGLE_CLIENT_ID = settings.google_client_id or os.getenv("NEXT_PUBLIC_GOOGLE_CL
 
 class GoogleAuthRequest(BaseModel):
     id_token: str
+
+
+def _safe_get_avatar_url(idinfo: dict) -> str | None:
+    """
+    Google ID token payload may include:
+      - picture
+      - given_name / family_name
+    We return the profile image URL if present.
+    """
+    pic = idinfo.get("picture")
+    if isinstance(pic, str) and pic.strip():
+        return pic.strip()
+    return None
+
+
+def _build_user_payload(user: models.User) -> dict:
+    """
+    Keep a single, consistent user payload shape for TokenResponse.
+    Includes avatar_url if present on the model.
+    """
+    return {
+        "id": str(user.id),
+        "email": getattr(user, "email", None),
+        "phone_number": getattr(user, "phone_number", None),
+        "full_name": getattr(user, "full_name", None),
+        "company_name": getattr(user, "company_name", None),
+        "preferred_language": getattr(user, "preferred_language", "en"),
+        "is_active": getattr(user, "is_active", True),
+        "created_at": getattr(user, "created_at", None),
+        "avatar_url": getattr(user, "avatar_url", None),
+        "auth_provider": getattr(user, "auth_provider", None),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -54,10 +90,11 @@ def google_login(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
             detail="Invalid Google ID token.",
         )
 
-
     email = idinfo.get("email")
     email_verified = idinfo.get("email_verified", True)
-    full_name = idinfo.get("name") or ""
+
+    full_name = (idinfo.get("name") or "").strip()
+    avatar_url = _safe_get_avatar_url(idinfo)
 
     if not email:
         raise HTTPException(
@@ -83,7 +120,6 @@ def google_login(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
             preferred_language="en",
         )
 
-        # Only set these if the model actually has these attributes
         if hasattr(user, "full_name"):
             user.full_name = full_name
         if hasattr(user, "auth_provider"):
@@ -91,7 +127,31 @@ def google_login(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
         if hasattr(user, "created_at"):
             user.created_at = datetime.now(timezone.utc)
 
+        # ✅ Store avatar URL if your User model has the column
+        if hasattr(user, "avatar_url"):
+            user.avatar_url = avatar_url
+
         db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    # Existing user: update avatar/name if missing or changed (non-destructive)
+    # This keeps profile pictures fresh if user updates Google photo.
+    updated = False
+    if hasattr(user, "avatar_url") and avatar_url and getattr(user, "avatar_url", None) != avatar_url:
+        user.avatar_url = avatar_url
+        updated = True
+
+    if hasattr(user, "full_name") and full_name and (getattr(user, "full_name", None) or "") != full_name:
+        # Only update if we got a valid name from Google
+        user.full_name = full_name
+        updated = True
+
+    if hasattr(user, "auth_provider") and not getattr(user, "auth_provider", None):
+        user.auth_provider = "google"
+        updated = True
+
+    if updated:
         db.commit()
         db.refresh(user)
 
@@ -104,22 +164,10 @@ def google_login(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
     # ---- Issue Pretzel JWT ----
     access_token = create_access_token({"sub": str(user.id)})
 
-    # ✅ Include `user` to satisfy TokenResponse schema
-    user_payload = {
-        "id": str(user.id),
-        "email": user.email,
-        "phone_number": getattr(user, "phone_number", None),
-        "full_name": getattr(user, "full_name", None),
-        "company_name": getattr(user, "company_name", None),
-        "preferred_language": getattr(user, "preferred_language", "en"),
-        "is_active": getattr(user, "is_active", True),
-        "created_at": getattr(user, "created_at", None),
-    }
-
     return schemas.TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=user_payload,
+        user=_build_user_payload(user),
     )
 
 
@@ -127,17 +175,16 @@ def google_login(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
 # REGISTRATION + INVITES
 # ---------------------------------------------------------------------------
 
-
 def attach_user_to_project_if_needed(
     db: Session, user: models.User, payload: schemas.UserRegisterRequest
 ) -> None:
     """
     Handles auto-membership for invited users:
-    - member: add to project
-    - contractor: add to project (+ future activity assignment table)
+    - member / contractor: add to project as Team Member (no admin rights).
     """
     if not payload.join_mode or not payload.project_id:
-        return  # normal creator signup
+        # normal creator signup
+        return
 
     project = (
         db.query(models.Project)
@@ -147,27 +194,35 @@ def attach_user_to_project_if_needed(
     if not project:
         return
 
-    # Basic project-level membership
+    # Look up Team Member project role
+    project_role = (
+        db.query(models.ProjectRole)
+        .filter(models.ProjectRole.key == "PROJECT_TEAM_MEMBER")
+        .first()
+    )
+    if not project_role:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="PROJECT_TEAM_MEMBER role is not configured.",
+        )
+
     member = models.ProjectMember(
         project_id=payload.project_id,
         user_id=user.id,
+        project_role_id=project_role.id,
     )
 
-    # If your ProjectMember model has a role_name column, set a friendly label.
     if hasattr(member, "role_name"):
-        member.role_name = (
-            "contractor" if payload.join_mode == "contractor" else "member"
-        )
+        member.role_name = "Team Member"
 
-    db.add(member)
-
-    # If contractor invited to a specific activity, optionally tie that here.
-    # In the next iteration we'll add a dedicated ActivityAssignment table.
+    # If contractor invited to a specific activity, link it if column exists
     if payload.join_mode == "contractor" and payload.activity_id:
         if hasattr(member, "activity_id"):
             member.activity_id = payload.activity_id
 
+    db.add(member)
     db.commit()
+
 
 
 @router.post("/register", response_model=schemas.TokenResponse)
@@ -175,89 +230,122 @@ def register_user(
     payload: schemas.UserRegisterRequest,
     db: Session = Depends(get_db),
 ):
-    """
-    Full self-service signup endpoint.
+    try:
+        # --- BASIC CONTACT VALIDATION ---
+        if not payload.email and not payload.phone_number:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Email or mobile phone is required.",
+            )
 
-    Supports:
-    - creator signup (no join_mode/project_id)
-    - member invite signup (join_mode=member, project_id)
-    - contractor invite signup (join_mode=contractor, project_id, activity_id)
-    """
+        password = payload.password or ""
 
-    # Require email or phone
-    if not payload.email and not payload.phone_number:
+        # 🔍 DEBUG: log what the backend actually sees
+        pw_bytes = password.encode("utf-8")
+        print(
+            f"[register_user] password={repr(password)}, "
+            f"chars={len(password)}, bytes={len(pw_bytes)}"
+        )
+
+        # --- PASSWORD RULES (still enforced) ---
+        if len(pw_bytes) > 72:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password is too long. Please use 8–12 characters.",
+            )
+
+        if len(password) < 8 or len(password) > 12:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password must be 8–12 characters long.",
+            )
+        if not re.search(r"[A-Z]", password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password must contain at least one uppercase letter.",
+            )
+        if not re.search(r"[a-z]", password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password must contain at least one lowercase letter.",
+            )
+        if not re.search(r"\d", password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password must contain at least one number.",
+            )
+        if not re.search(r"[^A-Za-z0-9]", password):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Password must contain at least one special character.",
+            )
+
+        # --- UNIQUENESS CHECKS ---
+        existing = None
+        if payload.email:
+            existing = (
+                db.query(models.User)
+                .filter(models.User.email == payload.email)
+                .first()
+            )
+
+        if not existing and payload.phone_number:
+            existing = (
+                db.query(models.User)
+                .filter(models.User.phone_number == payload.phone_number)
+                .first()
+            )
+
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="A user with this email or phone already exists.",
+            )
+
+        # 🚧 TEMP: DO NOT CALL hash_password HERE
+        # Just store a placeholder so we can prove bcrypt isn't involved.
+        user = models.User(
+            email=payload.email,
+            phone_number=payload.phone_number,
+            full_name=payload.full_name,
+            company_name=payload.company_name,
+            preferred_language=payload.preferred_language or "en",
+            password_hash="TEMP_NO_HASH",
+            is_active=True,
+        )
+
+        if hasattr(user, "created_at"):
+            user.created_at = datetime.now(timezone.utc)
+
+        if hasattr(user, "avatar_url") and payload.avatar_url:
+            user.avatar_url = payload.avatar_url
+
+        if hasattr(user, "auth_provider"):
+            user.auth_provider = "local"
+
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+        attach_user_to_project_if_needed(db, user, payload)
+
+        access_token = create_access_token({"sub": str(user.id)})
+
+        return schemas.TokenResponse(
+            access_token=access_token,
+            token_type="bearer",
+            user=_build_user_payload(user),
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        print("REGISTER_USER ERROR:", e)
+        traceback.print_exc()
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email or mobile phone is required.",
+            status_code=500,
+            detail=f"Register failed: {e!s}",
         )
-
-    # Check if user already exists by email or phone
-    existing = None
-    if payload.email:
-        existing = (
-            db.query(models.User)
-            .filter(models.User.email == payload.email)
-            .first()
-        )
-
-    if not existing and payload.phone_number:
-        existing = (
-            db.query(models.User)
-            .filter(models.User.phone_number == payload.phone_number)
-            .first()
-        )
-
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="A user with this email or phone already exists.",
-        )
-
-    # Create user
-    user = models.User(
-        email=payload.email,
-        phone_number=payload.phone_number,
-        full_name=payload.full_name,
-        company_name=payload.company_name,
-        preferred_language=getattr(payload, "preferred_language", None) or "en",
-        password_hash=hash_password(payload.password),
-        is_active=True,
-    )
-
-    if hasattr(user, "created_at"):
-        user.created_at = datetime.now(timezone.utc)
-
-    # NOTE: We accept avatar_url via schema, but we haven't added the column
-    # on the User model yet. Once you add it, you can uncomment this:
-    # if hasattr(user, "avatar_url") and payload.avatar_url:
-    #     user.avatar_url = payload.avatar_url
-
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-
-    # Attach invited users to the project/activity
-    attach_user_to_project_if_needed(db, user, payload)
-
-    # Issue a Pretzel access token
-    access_token = create_access_token({"sub": str(user.id)})
-
-    user_payload = {
-        "id": str(user.id),
-        "email": user.email,
-        "phone_number": user.phone_number,
-        "full_name": getattr(user, "full_name", None),
-        "company_name": getattr(user, "company_name", None),
-        "preferred_language": getattr(user, "preferred_language", "en"),
-        "is_active": getattr(user, "is_active", True),
-        "created_at": getattr(user, "created_at", None),
-    }
-
-    return schemas.TokenResponse(
-        access_token=access_token,
-        token_type="bearer",
-        user=user_payload,
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -272,7 +360,6 @@ def login_user(
     """
     Login with either email or phone (identifier) + password.
     """
-
     identifier = payload.identifier.strip()
     if not identifier or not payload.password:
         raise HTTPException(
@@ -317,21 +404,10 @@ def login_user(
     # Issue Pretzel JWT
     access_token = create_access_token({"sub": str(user.id)})
 
-    user_payload = {
-        "id": str(user.id),
-        "email": user.email,
-        "phone_number": getattr(user, "phone_number", None),
-        "full_name": getattr(user, "full_name", None),
-        "company_name": getattr(user, "company_name", None),
-        "preferred_language": getattr(user, "preferred_language", "en"),
-        "is_active": getattr(user, "is_active", True),
-        "created_at": getattr(user, "created_at", None),
-    }
-
     return schemas.TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=user_payload,
+        user=_build_user_payload(user),
     )
 
 
@@ -349,7 +425,9 @@ def read_me(
     """
     return {
         "id": str(current_user.id),
-        "full_name": current_user.full_name,
-        "email": current_user.email,
+        "full_name": getattr(current_user, "full_name", None),
+        "email": getattr(current_user, "email", None),
         "preferred_language": getattr(current_user, "preferred_language", None),
+        "avatar_url": getattr(current_user, "avatar_url", None),
+        "auth_provider": getattr(current_user, "auth_provider", None),
     }

@@ -327,24 +327,24 @@ def delete_permission(
 
 @app.get("/roles", response_model=List[schemas.RoleWithPermissionsRead])
 def list_roles(db: Session = Depends(get_db)):
-    roles = (
-        db.query(models.Role)
-        .order_by(models.Role.sort_order, models.Role.name)
+    project_roles = (
+        db.query(models.ProjectRole)
+        .order_by(models.ProjectRole.sort_order, models.ProjectRole.name)
         .all()
     )
 
     results: List[schemas.RoleWithPermissionsRead] = []
 
-    for role in roles:
-        perm_objs = [rp.permission for rp in role.permissions if rp.allowed]
+    for project_role in project_roles:
+        perm_objs = [rp.permission for rp in project_role.permissions if rp.allowed]
 
         results.append(
             schemas.RoleWithPermissionsRead(
-                id=role.id,
-                key=role.key,
-                name=role.name,
-                description=role.description,
-                sort_order=role.sort_order,
+                id=project_role.id,
+                key=project_role.key,
+                name=project_role.name,
+                description=project_role.description,
+                sort_order=project_role.sort_order,
                 permissions=[
                     schemas.PermissionRead.model_validate(p)
                     for p in perm_objs
@@ -362,43 +362,43 @@ def create_role(
     current_user: models.User = Depends(get_current_user),
 ):
     existing = (
-        db.query(models.Role)
-        .filter(models.Role.key == payload.key)
+        db.query(models.ProjectRole)
+        .filter(models.ProjectRole.key == payload.key)
         .first()
     )
     if existing:
         raise HTTPException(status_code=400, detail="Role key already exists.")
 
-    role = models.Role(
+    project_role = models.ProjectRole(
         key=payload.key,
         name=payload.name,
         description=payload.description,
         sort_order=payload.sort_order,
     )
-    db.add(role)
+    db.add(project_role)
     db.commit()
-    db.refresh(role)
-    return role
+    db.refresh(project_role)
+    return project_role
 
 
-@app.get("/roles/{role_id}", response_model=schemas.RoleWithPermissionsRead)
+@app.get("/roles/{project_role_id}", response_model=schemas.RoleWithPermissionsRead)
 def get_role(
-    role_id: int,
+    project_role_id: int,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    role = db.query(models.Role).filter(models.Role.id == role_id).first()
-    if not role:
+    project_role = db.query(models.ProjectRole).filter(models.ProjectRole.id == project_role_id).first()
+    if not project_role:
         raise HTTPException(status_code=404, detail="Role not found.")
 
-    perm_objs = [rp.permission for rp in role.permissions if rp.allowed]
+    perm_objs = [rp.permission for rp in project_role.permissions if rp.allowed]
 
     return schemas.RoleWithPermissionsRead(
-        id=role.id,
-        key=role.key,
-        name=role.name,
-        description=role.description,
-        sort_order=role.sort_order,
+        id=project_role.id,
+        key=project_role.key,
+        name=project_role.name,
+        description=project_role.description,
+        sort_order=project_role.sort_order,
         permissions=[
             schemas.PermissionRead.model_validate(p)
             for p in perm_objs
@@ -406,50 +406,50 @@ def get_role(
     )
 
 
-@app.patch("/roles/{role_id}", response_model=schemas.RoleRead)
+@app.patch("/roles/{project_role_id}", response_model=schemas.RoleRead)
 def update_role(
-    role_id: int,
+    project_role_id: int,
     payload: schemas.RoleUpdate,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    role = db.query(models.Role).filter(models.Role.id == role_id).first()
-    if not role:
+    project_role = db.query(models.ProjectRole).filter(models.ProjectRole.id == project_role_id).first()
+    if not project_role:
         raise HTTPException(status_code=404, detail="Role not found.")
 
     if payload.key is not None:
         existing = (
-            db.query(models.Role)
-            .filter(models.Role.key == payload.key, models.Role.id != role_id)
+            db.query(models.ProjectRole)
+            .filter(models.ProjectRole.key == payload.key, models.ProjectRole.id != project_role_id)
             .first()
         )
         if existing:
             raise HTTPException(status_code=400, detail="Another role with that key already exists.")
-        role.key = payload.key
+        project_role.key = payload.key
     if payload.name is not None:
-        role.name = payload.name
+        project_role.name = payload.name
     if payload.description is not None:
-        role.description = payload.description
+        project_role.description = payload.description
     if payload.sort_order is not None:
-        role.sort_order = payload.sort_order
+        project_role.sort_order = payload.sort_order
 
-    db.add(role)
+    db.add(project_role)
     db.commit()
-    db.refresh(role)
-    return role
+    db.refresh(project_role)
+    return project_role
 
 
-@app.delete("/roles/{role_id}", status_code=204)
+@app.delete("/roles/{project_role_id}", status_code=204)
 def delete_role(
-    role_id: int,
+    project_role_id: int,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    role = db.query(models.Role).filter(models.Role.id == role_id).first()
-    if not role:
+    project_role = db.query(models.ProjectRole).filter(models.ProjectRole.id == project_role_id).first()
+    if not project_role:
         raise HTTPException(status_code=404, detail="Role not found.")
 
-    db.delete(role)
+    db.delete(project_role)
     db.commit()
     return None
 
@@ -505,8 +505,8 @@ async def chat(
             raise HTTPException(status_code=404, detail="Project not found.")
 
         membership_row = (
-            db.query(models.ProjectMember, models.Role)
-            .outerjoin(models.Role, models.ProjectMember.role_id == models.Role.id)
+            db.query(models.ProjectMember, models.ProjectRole)
+            .outerjoin(models.ProjectRole, models.ProjectMember.project_role_id == models.ProjectRole.id)
             .filter(
                 models.ProjectMember.project_id == project_uuid,
                 models.ProjectMember.user_id == current_user.id,
@@ -520,8 +520,8 @@ async def chat(
                 detail="You are not a member of this project.",
             )
 
-        membership, role = membership_row
-        role_key = role.key if role else None
+        membership, project_role = membership_row
+        role_key = project_role.key if project_role else None
 
     messages_for_graph = append_user_turn(req.history, req.message)
 
@@ -580,8 +580,8 @@ async def chat_stream(
             raise HTTPException(status_code=404, detail="Project not found.")
 
         membership_row = (
-            db.query(models.ProjectMember, models.Role)
-            .outerjoin(models.Role, models.ProjectMember.role_id == models.Role.id)
+            db.query(models.ProjectMember, models.ProjectRole)
+            .outerjoin(models.ProjectRole, models.ProjectMember.project_role_id == models.ProjectRole.id)
             .filter(
                 models.ProjectMember.project_id == project_uuid,
                 models.ProjectMember.user_id == current_user.id,
@@ -595,8 +595,8 @@ async def chat_stream(
                 detail="You are not a member of this project.",
             )
 
-        membership, role = membership_row
-        role_key = role.key if role else None
+        membership, project_role = membership_row
+        role_key = project_role.key if project_role else None
 
     messages_for_graph = append_user_turn(req.history, req.message)
 

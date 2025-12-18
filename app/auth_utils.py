@@ -4,6 +4,7 @@ import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any
 from passlib.context import CryptContext
+from fastapi import HTTPException, status
 
 from jose import JWTError, jwt
 
@@ -24,8 +25,36 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 def hash_password(password: str) -> str:
     """
-    Hash a plain-text password using bcrypt.
+    Hash a password safely with bcrypt, enforcing the 72-byte limit.
+    Any password longer than 72 bytes is rejected with a 400 error.
     """
+    if password is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password is required.",
+        )
+
+    # Ensure it's a string (in case someone passes e.g. bytes accidentally)
+    if not isinstance(password, str):
+        password = str(password)
+
+    pw_bytes = password.encode("utf-8")
+    print(
+        f"[hash_password] raw length: {len(password)} chars, "
+        f"{len(pw_bytes)} bytes"
+    )
+
+    # 🔐 Absolute safety: never let bcrypt see >72 bytes
+    if len(pw_bytes) > 72:
+        # You can either reject or truncate.
+        # Since we already enforce 8–12 chars in /register,
+        # this should normally NEVER trigger there.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password is too long. Please use a shorter password.",
+        )
+
+    # Passlib accepts a str; we already validated length in bytes.
     return pwd_context.hash(password)
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
