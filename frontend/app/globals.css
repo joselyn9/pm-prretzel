@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+/* Pretzel brand colors for Tailwind use if needed */
+@theme {
+  --color-teal: #177e89;
+  --color-golden-pollen: #ffc857;
+  --color-coral-glow: #fc814a;
+  --color-space-indigo: #141b41;
+  --color-walnut-dark: #452103;
+}
+
+/* ---------- APP THEME TOKENS (LIGHT & DARK) ---------- */
+
+/* Default (light) */
+:root {
+  --app-bg: #fdfbf7;
+  --app-text: #141b41;
+
+  --shell-sidebar-bg: #ffffff;
+  --shell-sidebar-border: #e2d7c8;
+
+  --shell-header-bg: #fdfbf7;
+  --shell-header-border: #e2d7c8;
+
+  --shell-nav-item-active-bg: #ffc857;
+  --shell-nav-item-active-text: #141b41;
+
+  --shell-nav-item-muted: #64748b;
+  --shell-nav-item-hover-bg: rgba(23, 126, 137, 0.08);
+
+  --shell-bottomnav-bg: #ffffff;
+  --shell-bottomnav-border: #e2d7c8;
+}
+
+/* Dark theme – when <html data-theme="dark"> */
+[data-theme="dark"] {
+  --app-bg: #111827;
+  /* slate-900 */
+  --app-text: #e5e7eb;
+  /* slate-200 */
+
+  --shell-sidebar-bg: #141b41;
+  --shell-sidebar-border: #452103;
+
+  --shell-header-bg: #141b41;
+  --shell-header-border: #452103;
+
+  --shell-nav-item-active-bg: #452103;
+  --shell-nav-item-active-text: #ffc857;
+
+  --shell-nav-item-muted: #cbd5f5;
+  --shell-nav-item-hover-bg: rgba(23, 126, 137, 0.35);
+
+  --shell-bottomnav-bg: #141b41;
+  --shell-bottomnav-border: #452103;
+}
+
+/* If no data-theme is set, fall back to OS preference */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --app-bg: #111827;
+    --app-text: #e5e7eb;
+  }
+}
+
+/* ---------- BASE STYLES ---------- */
+
+body {
+  background-color: var(--app-bg);
+  color: var(--app-text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  min-height: 100vh;
+  margin: 0;
+}
