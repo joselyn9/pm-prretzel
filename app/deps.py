@@ -57,3 +57,36 @@ def get_current_user(
         raise HTTPException(status_code=403, detail="User is inactive.")
 
     return user
+
+# app/deps.py
+
+def get_current_user_optional(
+    db: Session = Depends(get_db),
+    authorization: Optional[str] = Header(default=None),
+) -> Optional[models.User]:
+    """
+    Same as get_current_user, but returns None if there's no valid Bearer token.
+    Useful for endpoints that can be public (like general chat).
+    """
+    if not authorization:
+        return None
+
+    parts = authorization.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+
+    token = parts[1]
+    payload = decode_access_token(token)
+    if not payload or "sub" not in payload:
+        return None
+
+    try:
+        user_id = UUID(payload["sub"])
+    except ValueError:
+        return None
+
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user or not user.is_active:
+        return None
+
+    return user

@@ -86,8 +86,8 @@ def seed_roles_and_permissions(db: Session):
     db.flush()  # ensure ids
 
     # --- Role → permissions mapping ---
-    def allow(role_key: str, perm_keys):
-        role = key_to_role[role_key]
+    def allow(key: str, perm_keys):
+        role = key_to_role[key]
         for p_key in perm_keys:
             perm = key_to_perm[p_key]
             existing = (

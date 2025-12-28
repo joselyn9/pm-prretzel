@@ -89,14 +89,14 @@ async def project_assistant_chat(
             chat_history.append(f"ASSISTANT: {m.content}")
 
     # Role key (used in graph for role-aware behavior, e.g., cost visibility)
-    role_key = membership.role.key if membership.role else None
+    key = membership.role.key if membership.role else None
 
     # ----- Build ChatState for the graph -----
     state: ChatState = {
         "messages": chat_history,
         "projectId": str(project.id),
         "userId": str(current_user.id),
-        "roleKey": role_key,
+        "roleKey": key,
     }
 
     # ----- Call LangGraph Pretzel Assistant -----

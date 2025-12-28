@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    CheckConstraint,
     text,
     Float,
     Date,
@@ -182,6 +183,8 @@ class Project(Base):
     cascade="all, delete-orphan",
     )
     
+    budget = relationship("ProjectBudget", back_populates="project", uselist=False)
+    
     my_events = relationship(
         "MyEvent",
         back_populates="project",
@@ -338,7 +341,8 @@ class MessageAttachment(Base):
 
     storage_url = Column(Text, nullable=False)      # pre-signed or public URL
     thumbnail_url = Column(Text, nullable=True)     # optional image thumb
-
+    s3_key = Column(String(500))  # Stores GCS/local storage key
+    
     created_at = Column(
         DateTime(timezone=True),
         server_default=text("now()"),
@@ -486,16 +490,10 @@ class Notification(Base):
     id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = Column(PGUUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id"), nullable=True)
-
-    # e.g. "completed_work", "new_message", "deadline", "weather_alert"
     type = Column(String(50), nullable=False)
     message = Column(Text, nullable=False)
-
     is_read = Column(Boolean, nullable=False, default=False)
-
-    created_at = Column(
-        DateTime(timezone=True),
-        server_default=text("now()"),
+    created_at = Column(DateTime(timezone=True),   server_default=text("now()"),
     )
     due_at = Column(DateTime(timezone=True), nullable=True)
 
@@ -519,7 +517,6 @@ class Activity(Base):
 
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
-
     is_custom = Column(Boolean, nullable=False, default=False)
 
     date_added = Column(
@@ -567,8 +564,6 @@ class ActivityAssignment(Base):
 
     project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id"), nullable=False)
     activity_id = Column(PGUUID(as_uuid=True), ForeignKey("activities.id"), nullable=False)
-
-    # membership_id ties the assignment to a project member record
     membership_id = Column(Integer, ForeignKey("project_members.id"), nullable=False)
 
     created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
@@ -583,29 +578,21 @@ class ActivityStatus(PyEnum):
     PLANNED = "PLANNED"
     SCHEDULED = "SCHEDULED"
     IN_PROGRESS = "IN_PROGRESS"
+    PENDING_COMPLETION = "PENDING_COMPLETION"
     COMPLETED = "COMPLETED"
     BLOCKED = "BLOCKED"
     CANCELLED = "CANCELLED"
 
 
 class ActivitySchedule(Base):
-    """
-    Scheduling table tying activities to projects, with dates & status.
-    """
-
     __tablename__ = "activity_schedules"
 
     id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-
     project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id"), nullable=False)
     activity_id = Column(PGUUID(as_uuid=True), ForeignKey("activities.id"), nullable=False)
     project_member_id = Column(Integer, ForeignKey("project_members.id"), nullable=True)
-
-    # Scheduling window
     scheduled_start_date = Column(Date, nullable=False)
     scheduled_end_date = Column(Date, nullable=True)
-
-    # Actuals
     actual_start_date = Column(Date, nullable=True)
     actual_end_date = Column(Date, nullable=True)
 
@@ -615,23 +602,32 @@ class ActivitySchedule(Base):
         default=ActivityStatus.PLANNED,
     )
 
-    created_at = Column(
-        DateTime(timezone=True),
-        server_default=text("now()"),
-    )
-    updated_at = Column(
-        DateTime(timezone=True),
-        server_default=text("now()"),
-        # onupdate could be added here if desired
-    )
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
 
     project = relationship("Project", back_populates="activity_schedules")
     activity = relationship("Activity", back_populates="schedules")
-
-    # This is the key relationship that pairs with ProjectMember.activity_schedules
     project_member = relationship("ProjectMember", back_populates="activity_schedules")
-
     check_ins = relationship("MemberCheckIn", back_populates="activity_schedule")
+
+    completion = relationship(
+        "ActivityCompletion", 
+        back_populates="activity_schedule",
+        uselist=False  
+    )
+    
+
+    rating = relationship(
+        "MemberRating", 
+        back_populates="schedule",
+        uselist=False  
+    )
+  
+    daily_progress = relationship(
+        "DailyProgress", 
+        back_populates="activity_schedule"
+    )
 
 
 class MemberCheckIn(Base):
@@ -661,6 +657,23 @@ class MemberCheckIn(Base):
     activity_schedule = relationship("ActivitySchedule", back_populates="check_ins")
 
 
+class ProjectAttendance(Base):
+    __tablename__ = "project_attendance"
+
+    id = Column(Integer, primary_key=True, index=True)
+
+    project_id = Column(String, nullable=False, index=True)
+    activity_schedule_id = Column(String, nullable=True, index=True)  # schedule row id (uuid string)
+    member_id = Column(Integer, nullable=False, index=True)           # your chosen id (ProjectMember.id)
+
+    checked_in_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    checked_out_at = Column(DateTime(timezone=True), nullable=True)
+    notes = Column(Text, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
 
@@ -685,68 +698,105 @@ class AuditLog(Base):
 
 # ---------- BUDGETING & FINANCIALS ----------
 
+class BudgetTemplateType(str, PyEnum):
+    COMPREHENSIVE = "COMPREHENSIVE"
+    STANDARD = "STANDARD"
+    BASIC = "BASIC"
+
+
+class BudgetTemplate(Base):
+    __tablename__ = "budget_templates"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(100), nullable=False)
+    description = Column(Text)
+    template_type = Column(
+        SAEnum(BudgetTemplateType, name="budget_template_type_enum"),
+        nullable=False
+    )
+    fields_config = Column(JSON, nullable=False)  # JSONB in PostgreSQL
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+    # Relationships
+    project_budgets = relationship("ProjectBudget", back_populates="template")
+
+
+class ProjectBudget(Base):
+    __tablename__ = "project_budgets"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, unique=True)
+    template_id = Column(PGUUID(as_uuid=True), ForeignKey("budget_templates.id"), nullable=False)
+    budget_name = Column(String(200))
+    total_budget = Column(Numeric(15, 2), default=0)
+    contingency_percentage = Column(Numeric(5, 2), default=0)
+    is_locked = Column(Boolean, default=False)
+    created_by = Column(PGUUID(as_uuid=True), ForeignKey("users.id"))
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+    # Relationships
+    project = relationship("Project", back_populates="budget")
+    template = relationship("BudgetTemplate", back_populates="project_budgets")
+    items = relationship("BudgetItem", back_populates="project_budget", cascade="all, delete-orphan")
+    snapshots = relationship("BudgetSnapshot", back_populates="project_budget", cascade="all, delete-orphan")
+    created_by_user = relationship("User", foreign_keys=[created_by])
+
+
 class BudgetItem(Base):
-    """
-    One cost line for a project budget.
-
-    Examples:
-    - 03-200 Framing labor & materials
-    - 09-650 Flooring (LVP & carpet)
-    - 99-900 Contingency
-    """
-
     __tablename__ = "budget_items"
 
     id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-
-    # Parent project
-    project_id = Column(
-        PGUUID(as_uuid=True),
-        ForeignKey("projects.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-
-    # Optional: who created this line
-    created_by_id = Column(
-        PGUUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-
-    # Budget classification
-    phase = Column(String(100), nullable=True, index=True)       # e.g. "Structure"
-    category = Column(String(100), nullable=True)                # e.g. "Framing"
-    cost_code = Column(String(50), nullable=True, index=True)    # e.g. "03-200"
-    description = Column(Text, nullable=True)
-
-    # Optional quantity math (can be used to derive original_budget if you want)
-    quantity = Column(Numeric(12, 2), nullable=True)
-    unit_cost = Column(Numeric(12, 2), nullable=True)
-
-    # Money buckets
-    original_budget = Column(Numeric(14, 2), nullable=False, server_default="0")
-    approved_changes = Column(Numeric(14, 2), nullable=False, server_default="0")
-    committed_cost = Column(Numeric(14, 2), nullable=False, server_default="0")
-    actual_cost = Column(Numeric(14, 2), nullable=False, server_default="0")
-    forecast_cost = Column(Numeric(14, 2), nullable=False, server_default="0")
-
-    # Audit
-    created_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=text("CURRENT_TIMESTAMP"),
-    )
-    updated_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=text("CURRENT_TIMESTAMP"),
-        onupdate=text("CURRENT_TIMESTAMP"),
-    )
+    project_budget_id = Column(PGUUID(as_uuid=True), ForeignKey("project_budgets.id", ondelete="CASCADE"), nullable=False)
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    
+    # Comprehensive fields (optional depending on template)
+    phase = Column(String(100))
+    category = Column(String(100))
+    cost_code = Column(String(50))
+    
+    # Common fields
+    description = Column(Text, nullable=False)
+    
+    # Unit cost tracking
+    quantity = Column(Numeric(15, 4))
+    unit_cost = Column(Numeric(15, 2))
+    
+    # Budget tracking
+    original_budget = Column(Numeric(15, 2), nullable=False, default=0)
+    approved_changes = Column(Numeric(15, 2), default=0)
+    committed_cost = Column(Numeric(15, 2), default=0)
+    actual_cost = Column(Numeric(15, 2), nullable=False, default=0)
+    forecast_cost = Column(Numeric(15, 2), nullable=False, default=0)
+    
+    # Metadata
+    notes = Column(Text)
+    line_number = Column(Integer)
+    created_by = Column(PGUUID(as_uuid=True), ForeignKey("users.id"))
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), server_default=text("now()"))
 
     # Relationships
-    project = relationship("Project", back_populates="budget_items")
-    created_by = relationship("User", lazy="joined")
+    project_budget = relationship("ProjectBudget", back_populates="items")
+    project = relationship("Project")
+    created_by_user = relationship("User", foreign_keys=[created_by])
+
+
+class BudgetSnapshot(Base):
+    __tablename__ = "budget_snapshots"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_budget_id = Column(PGUUID(as_uuid=True), ForeignKey("project_budgets.id", ondelete="CASCADE"), nullable=False)
+    snapshot_name = Column(String(200), nullable=False)
+    snapshot_date = Column(Date, nullable=False)
+    snapshot_data = Column(JSON, nullable=False)  # JSONB in PostgreSQL
+    created_by = Column(PGUUID(as_uuid=True), ForeignKey("users.id"))
+    created_at = Column(DateTime(timezone=True), server_default=text("now()"))
+
+    # Relationships
+    project_budget = relationship("ProjectBudget", back_populates="snapshots")
+    created_by_user = relationship("User", foreign_keys=[created_by])
     
     #---------- Calendar ----------
     
@@ -791,3 +841,91 @@ class MyEvent(Base):
 
     user = relationship("User", back_populates="my_events")
     project = relationship("Project", back_populates="my_events")
+
+
+class ActivityCompletion(Base):
+    __tablename__ = "activity_completions"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    activity_schedule_id = Column(PGUUID(as_uuid=True), ForeignKey("activity_schedules.id", ondelete="CASCADE"), nullable=False)
+    project_member_id = Column(Integer, ForeignKey("project_members.id", ondelete="CASCADE"), nullable=False)
+    submitted_actual_end_date = Column(Date, nullable=False)
+    submitted_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    status = Column(String(20), nullable=False, default="pending")
+    reviewed_by_user_id = Column(PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    decline_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    
+    __table_args__ = (
+        UniqueConstraint("activity_schedule_id", name="uq_activity_completion_schedule"),
+    )
+
+    project = relationship("Project")
+    activity_schedule = relationship("ActivitySchedule", back_populates="completion")
+    project_member = relationship("ProjectMember")
+    reviewed_by = relationship("User", foreign_keys=[reviewed_by_user_id])
+
+
+# ============================================================================
+# NEW MODEL: MemberRating
+# ============================================================================
+class MemberRating(Base):
+    __tablename__ = "member_ratings"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    activity_schedule_id = Column(PGUUID(as_uuid=True), ForeignKey("activity_schedules.id", ondelete="CASCADE"), nullable=False)
+    project_member_id = Column(Integer, ForeignKey("project_members.id", ondelete="CASCADE"), nullable=False)
+    rated_by_user_id = Column(PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    ontime_rating = Column(Integer, nullable=False)
+    respectful_rating = Column(Integer, nullable=False)
+    easy_to_work_with_rating = Column(Integer, nullable=False)
+    work_quality_rating = Column(Integer, nullable=False)
+    overall_score = Column(Numeric(3, 2), nullable=False)
+    review_text = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    
+    __table_args__ = (
+        UniqueConstraint("activity_schedule_id", name="uq_member_rating_schedule"),
+        CheckConstraint("ontime_rating >= 1 AND ontime_rating <= 5", name="check_ontime_rating"),
+        CheckConstraint("respectful_rating >= 1 AND respectful_rating <= 5", name="check_respectful_rating"),
+        CheckConstraint("easy_to_work_with_rating >= 1 AND easy_to_work_with_rating <= 5", name="check_easy_rating"),
+        CheckConstraint("work_quality_rating >= 1 AND work_quality_rating <= 5", name="check_quality_rating"),
+    )
+    
+    project = relationship("Project")
+    schedule = relationship("ActivitySchedule", back_populates="rating")  # Changed from activity_schedule
+    project_member = relationship("ProjectMember")
+    rated_by = relationship("User", foreign_keys=[rated_by_user_id])
+
+
+# ============================================================================
+# NEW MODEL: DailyProgress
+# ============================================================================
+class DailyProgress(Base):
+    __tablename__ = "daily_progress"
+
+    id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    activity_schedule_id = Column(PGUUID(as_uuid=True), ForeignKey("activity_schedules.id", ondelete="CASCADE"), nullable=False)
+    project_member_id = Column(Integer, ForeignKey("project_members.id", ondelete="CASCADE"), nullable=False)
+    progress_date = Column(Date, nullable=False, server_default=text("CURRENT_DATE"))
+    on_site_at = Column(DateTime(timezone=True), nullable=True)
+    posted_progress_at = Column(DateTime(timezone=True), nullable=True)
+    done_at = Column(DateTime(timezone=True), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    
+    __table_args__ = (
+        UniqueConstraint("activity_schedule_id", "progress_date", name="uq_daily_progress_schedule_date"),
+    )
+    
+    # ✅ RELATIONSHIPS - CORRECT
+    project = relationship("Project")
+    activity_schedule = relationship("ActivitySchedule", back_populates="daily_progress")
+    project_member = relationship("ProjectMember")

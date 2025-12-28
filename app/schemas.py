@@ -1,9 +1,10 @@
 from datetime import datetime, date
-from typing import Optional, List, Literal
+from typing import Optional, List, Literal, Dict, Any
 from uuid import UUID
-from pydantic import BaseModel, EmailStr, Field
-from typing import Literal
+from pydantic import BaseModel, EmailStr, Field, model_validator
 from enum import Enum
+from decimal import Decimal
+
 
 
 # ---------------------------------------------------------
@@ -236,14 +237,6 @@ class ProjectUpdateRequest(BaseModel):
 
 # -------- Today’s activities summary for project cards --------
 
-
-# app/schemas.py (or wherever this lives)
-from datetime import date
-from typing import List, Optional
-from uuid import UUID
-from pydantic import BaseModel, Field
-
-
 class ProjectActivityTodaySummary(BaseModel):
     id: UUID
     title: str
@@ -259,8 +252,8 @@ class ProjectWithRoleSummary(BaseModel):
     description: Optional[str] = None
     status: Optional[str] = None
 
-    role_key: Optional[str] = None
-    role_name: Optional[str] = None
+    key: Optional[str] = None
+    role: Optional[str] = None
 
     # Location info
     address_line1: Optional[str] = None
@@ -323,6 +316,9 @@ class ProjectIntakeCreate(BaseModel):
     restraints_docs_uploaded: Optional[bool] = None
     notes: Optional[str] = None
 
+class ProjectMessageCreateWithAttachments(BaseModel):
+    content: Optional[str] = None
+    attachment_ids: List[str] = []
 
 # ---------------------------------------------------------
 # Project Documents
@@ -442,7 +438,6 @@ class ActivityScheduleItemCreate(BaseModel):
     scheduled_end_date: Optional[date] = None
 
 
-from pydantic import field_validator, model_validator
 
 class ActivityScheduleRead(BaseModel):
     id: UUID
@@ -493,11 +488,22 @@ class ActivityCatalogItem(BaseModel):
 class ActivityCreatePayload(BaseModel):
 
     activity_id: Optional[UUID] = None   
-    title: str
+    name: str
     description: Optional[str] = None
     scheduled_date: date
     project_member_id: Optional[int] = None
+    
+class ActivityScheduleUpdate(BaseModel):
+    scheduled_start_date: Optional[date] = None
+    scheduled_end_date: Optional[date] = None
+    status: Optional[str] = None
+    project_member_id: Optional[int] = None  # Explicitly allow None to unassign
 
+    class Config:
+        from_attributes = True    
+
+class ActualStartUpdate(BaseModel):
+    actual_start_date: date
 
 class ActivityUpdatePayload(BaseModel):
 
@@ -594,14 +600,14 @@ class InvitePendingForPM(BaseModel):
 
 
 class InviteApproveRequest(BaseModel):
-    role_key: str  # e.g. "FOREMAN", "HOMEOWNER", etc.
+    key: str  # e.g. "FOREMAN", "HOMEOWNER", etc.
 
 
 class InviteApproveResponse(BaseModel):
     project_id: UUID
     project_name: str
     user_id: UUID
-    role_key: str
+    key: str
     message: str
 
 
@@ -613,18 +619,18 @@ class InviteApproveResponse(BaseModel):
 class ProjectMemberCreate(BaseModel):
     project_id: UUID
     user_id: UUID
-    role_key: Optional[str] = None
+    key: Optional[str] = None
 
 
 class ProjectMemberUpdate(BaseModel):
-    role_key: Optional[str] = None
+    key: Optional[str] = None
 
 
 class ProjectMemberRead(BaseModel):
     id: int
     project_id: UUID
     user_id: UUID
-    role_key: Optional[str] = None
+    key: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -636,8 +642,8 @@ class ProjectMemberDetail(BaseModel):
     full_name: Optional[str] = None
     email: Optional[EmailStr] = None
     phone_number: Optional[str] = None
-    role_key: Optional[str] = None
-    role_name: Optional[str] = None
+    key: Optional[str] = None
+    name: Optional[str] = None
 
 
 # ---------------------------------------------------------
@@ -680,31 +686,87 @@ class ProjectMessageCreate(BaseModel):
 # Budget Models
 # ---------------------------------------------------------
 
-class BudgetItemBase(BaseModel):
-    phase: Optional[str] = Field(default=None, example="Structure")
-    category: Optional[str] = Field(default=None, example="Framing")
-    cost_code: Optional[str] = Field(default=None, example="03-200")
-    description: Optional[str] = Field(
-        default=None, example="Framing labor & materials"
-    )
-
-    quantity: Optional[float] = Field(default=None, example=1.0)
-    unit_cost: Optional[float] = Field(default=None, example=45000.0)
-
-    original_budget: float = Field(default=0, example=45000.0)
-    approved_changes: float = Field(default=0, example=5000.0)
-    committed_cost: float = Field(default=0, example=49000.0)
-    actual_cost: float = Field(default=0, example=46250.0)
-    forecast_cost: float = Field(default=0, example=50500.0)
+class BudgetTemplateType(str, Enum):
+    COMPREHENSIVE = "COMPREHENSIVE"
+    STANDARD = "STANDARD"
+    BASIC = "BASIC"
 
 
-class BudgetItemCreate(BudgetItemBase):
-    """
-    Used when creating a budget item for a project.
+# ============= Budget Template Schemas =============
 
-    project_id comes from the path (/projects/{project_id}/budget-items).
-    """
-    pass
+class BudgetTemplateRead(BaseModel):
+    id: UUID
+    name: str
+    description: Optional[str] = None
+    template_type: BudgetTemplateType
+    fields_config: Dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# ============= Project Budget Schemas =============
+
+class ProjectBudgetCreate(BaseModel):
+    template_id: UUID
+    budget_name: Optional[str] = None
+    total_budget: Optional[Decimal] = Field(default=Decimal(0), max_digits=15, decimal_places=2)
+    contingency_percentage: Optional[Decimal] = Field(default=Decimal(0), max_digits=5, decimal_places=2)
+
+
+class ProjectBudgetUpdate(BaseModel):
+    template_id: Optional[UUID] = None
+    budget_name: Optional[str] = None
+    total_budget: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=2)
+    contingency_percentage: Optional[Decimal] = Field(default=None, max_digits=5, decimal_places=2)
+    is_locked: Optional[bool] = None
+
+
+class ProjectBudgetRead(BaseModel):
+    id: UUID
+    project_id: UUID
+    template_id: UUID
+    template_type: BudgetTemplateType
+    template_name: str
+    budget_name: Optional[str] = None
+    total_budget: Decimal
+    contingency_percentage: Decimal
+    is_locked: bool
+    created_by: Optional[UUID] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# ============= Budget Item Schemas =============
+
+class BudgetItemCreate(BaseModel):
+    # Optional fields for comprehensive template
+    phase: Optional[str] = None
+    category: Optional[str] = None
+    cost_code: Optional[str] = None
+    
+    # Required fields
+    description: str
+    
+    # Optional unit cost tracking
+    quantity: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=4)
+    unit_cost: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=2)
+    
+    # Budget fields
+    original_budget: Decimal = Field(default=Decimal(0), max_digits=15, decimal_places=2)
+    approved_changes: Optional[Decimal] = Field(default=Decimal(0), max_digits=15, decimal_places=2)
+    committed_cost: Optional[Decimal] = Field(default=Decimal(0), max_digits=15, decimal_places=2)
+    actual_cost: Decimal = Field(default=Decimal(0), max_digits=15, decimal_places=2)
+    forecast_cost: Decimal = Field(default=Decimal(0), max_digits=15, decimal_places=2)
+    
+    # Metadata
+    notes: Optional[str] = None
+    line_number: Optional[int] = None
 
 
 class BudgetItemUpdate(BaseModel):
@@ -712,53 +774,98 @@ class BudgetItemUpdate(BaseModel):
     category: Optional[str] = None
     cost_code: Optional[str] = None
     description: Optional[str] = None
+    quantity: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=4)
+    unit_cost: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=2)
+    original_budget: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=2)
+    approved_changes: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=2)
+    committed_cost: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=2)
+    actual_cost: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=2)
+    forecast_cost: Optional[Decimal] = Field(default=None, max_digits=15, decimal_places=2)
+    notes: Optional[str] = None
+    line_number: Optional[int] = None
 
-    quantity: Optional[float] = None
-    unit_cost: Optional[float] = None
 
-    original_budget: Optional[float] = None
-    approved_changes: Optional[float] = None
-    committed_cost: Optional[float] = None
-    actual_cost: Optional[float] = None
-    forecast_cost: Optional[float] = None
-
-
-class BudgetItemRead(BudgetItemBase):
+class BudgetItemRead(BaseModel):
     id: UUID
+    project_budget_id: UUID
     project_id: UUID
     project_name: Optional[str] = None
+    
+    # Template-dependent fields
+    phase: Optional[str] = None
+    category: Optional[str] = None
+    cost_code: Optional[str] = None
+    
+    # Common fields
+    description: str
+    quantity: Optional[Decimal] = None
+    unit_cost: Optional[Decimal] = None
+    original_budget: Decimal
+    approved_changes: Decimal
+    committed_cost: Decimal
+    actual_cost: Decimal
+    forecast_cost: Decimal
+    
+    # Calculated fields (can be computed in route)
+    revised_budget: Optional[Decimal] = None
+    variance: Optional[Decimal] = None
+    variance_percentage: Optional[Decimal] = None
+    
+    # Metadata
+    notes: Optional[str] = None
+    line_number: Optional[int] = None
+    created_by: Optional[UUID] = None
+    created_at: datetime
+    updated_at: datetime
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 
-class BudgetPhaseBreakdown(BaseModel):
-    phase: str
-    revised_budget: float
-    actual_cost: float
-    forecast_cost: float
-    share: float          # % of total revised budget, 0-1
-    actual_pct: float     # actual / revised, 0-1
-
+# ============= Budget Summary Schemas =============
 
 class BudgetSummary(BaseModel):
-    original_budget: float
-    approved_changes: float
-    revised_budget: float
-    committed_cost: float
-    actual_cost: float
-    forecast_cost: float
-    variance: float
-    variance_pct: float   # variance / revised
-
-
-class ProjectBudgetResponse(BaseModel):
     project_id: UUID
     project_name: str
+    template_type: BudgetTemplateType
+    total_original: Decimal
+    total_changes: Decimal
+    total_revised: Decimal
+    total_committed: Decimal
+    total_actual: Decimal
+    total_forecast: Decimal
+    total_variance: Decimal
+    variance_percentage: Decimal
+    item_count: int
 
-    summary: BudgetSummary
+
+class ProjectBudgetWithItems(BaseModel):
+    budget: ProjectBudgetRead
     items: List[BudgetItemRead]
-    phase_breakdown: List[BudgetPhaseBreakdown]
+    summary: BudgetSummary
+
+    class Config:
+        from_attributes = True
+
+
+# ============= Budget Snapshot Schemas =============
+
+class BudgetSnapshotCreate(BaseModel):
+    snapshot_name: str
+    snapshot_date: date = Field(default_factory=date.today)
+
+
+class BudgetSnapshotRead(BaseModel):
+    id: UUID
+    project_budget_id: UUID
+    snapshot_name: str
+    snapshot_date: date
+    snapshot_data: Dict[str, Any]
+    created_by: Optional[UUID] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
     
 # ---------------------------------------------------------
 # Calendar Models
@@ -807,3 +914,171 @@ class CalendarEventRead(BaseModel):
     project_id: Optional[UUID] = None
     project_name: Optional[str] = None
     location: Optional[str] = None    
+
+class DailyProgressStage(str, Enum):
+    """Progress stages in order"""
+    ON_SITE = "on_site"
+    POST_PROGRESS = "post_progress"
+    DONE = "done"
+
+
+class DailyProgressUpdate(BaseModel):
+    """Update a single progress stage"""
+    stage: DailyProgressStage
+    notes: Optional[str] = None
+
+
+class DailyProgressRead(BaseModel):
+    """Current daily progress for a team member"""
+    id: UUID
+    activity_schedule_id: UUID
+    progress_date: date
+    on_site_at: Optional[datetime] = None
+    posted_progress_at: Optional[datetime] = None
+    done_at: Optional[datetime] = None
+    notes: Optional[str] = None
+    
+    class Config:
+        from_attributes = True
+
+class AttendanceOut(BaseModel):
+    id: UUID
+    project_id: UUID
+    activity_schedule_id: UUID
+    member_id: int
+    checked_in_at: datetime
+    checked_out_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+# ============================================================================
+# COMPLETION SUBMISSION SCHEMAS
+# ============================================================================
+
+class CompletionSubmit(BaseModel):
+    actual_end_date: date = Field(..., description="The date the activity was actually completed")
+
+    class Config:
+        from_attributes = True
+        
+class CompletionReviewRequest(BaseModel):
+    action: str = Field(..., pattern="^(approve|decline)$")
+    decline_reason: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+        
+class CompletionDeclineRequest(BaseModel):
+    reason: str = Field(..., min_length=1, description="Reason for declining the completion")
+
+    class Config:
+        from_attributes = True
+
+
+class CompletionApprovalAction(BaseModel):
+    """Owner approves or declines completion"""
+    action: Literal["approve", "decline"]
+    decline_reason: Optional[str] = None
+
+
+class ActivityCompletionRead(BaseModel):
+    id: UUID
+    project_id: UUID
+    activity_schedule_id: UUID
+    project_member_id: int
+    submitted_actual_end_date: date
+    status: str  # "pending", "approved", "declined"
+    decline_reason: Optional[str] = None
+    reviewed_at: Optional[datetime] = None
+    reviewed_by_id: Optional[int] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# ============================================================================
+# RATING SCHEMAS
+# ============================================================================
+
+class MemberRatingCreate(BaseModel):
+    """Owner rates a team member after completion"""
+    ontime_rating: int = Field(..., ge=1, le=5, description="Rating 1-5 for being on time")
+    respectful_rating: int = Field(..., ge=1, le=5, description="Rating 1-5 for respectfulness")
+    easy_to_work_with_rating: int = Field(..., ge=1, le=5, description="Rating 1-5 for ease of collaboration")
+    work_quality_rating: int = Field(..., ge=1, le=5, description="Rating 1-5 for work quality")
+    review_text: Optional[str] = Field(None, description="Written review")
+
+
+class MemberRatingRead(BaseModel):
+    """Team member's rating from owner"""
+    id: UUID
+    activity_schedule_id: UUID
+    project_member_id: int
+    rated_by_user_id: UUID
+    ontime_rating: int
+    respectful_rating: int
+    easy_to_work_with_rating: int
+    work_quality_rating: int
+    overall_score: Decimal
+    review_text: Optional[str] = None
+    created_at: datetime
+    
+    class Config:
+        from_attributes = True
+
+
+# ============================================================================
+# EXTENDED ACTIVITY SCHEDULE SCHEMA
+# ============================================================================
+
+class ActivityScheduleDetailedRead(BaseModel):
+    """Extended activity schedule with completion and rating info"""
+    id: UUID
+    project_id: UUID
+    activity_id: UUID
+    activity_name: str
+    project_member_id: Optional[int] = None
+    member_name: Optional[str] = None
+    
+    # Dates
+    scheduled_start_date: date
+    scheduled_end_date: Optional[date] = None
+    actual_start_date: Optional[date] = None
+    actual_end_date: Optional[date] = None
+    
+    # Status
+    status: str
+    
+    # Extended info
+    pending_completion: Optional[ActivityCompletionRead] = None
+    rating: Optional[MemberRatingRead] = None
+    todays_progress: Optional[DailyProgressRead] = None
+    
+    class Config:
+        from_attributes = True
+
+
+# ============================================================================
+# NOTIFICATION SCHEMAS (if not already in your schemas.py)
+# ============================================================================
+
+class NotificationRead(BaseModel):
+    """Notification for user"""
+    id: UUID
+    type: str
+    message: str
+    project_id: Optional[UUID] = None
+    is_read: bool
+    created_at: datetime
+    due_at: Optional[datetime] = None
+    
+    class Config:
+        from_attributes = True
+
+
+class NotificationUpdate(BaseModel):
+    """Mark notification as read"""
+    is_read: bool = True

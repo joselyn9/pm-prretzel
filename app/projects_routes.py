@@ -1,32 +1,48 @@
 # app/project_routes.py
-from datetime import date, datetime
+from __future__ import annotations
+
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
+
 
 from fastapi import (
     APIRouter,
     Body,
     Depends,
     HTTPException,
-    Query,
-    UploadFile,
-    File,
     status,
 )
 from pydantic import BaseModel
 from sqlalchemy import func as sa_func
 from sqlalchemy.orm import Session, joinedload
+
 from app.dependencies.storage import get_storage_service
 from app.services.storage import StorageService
 
+from app.schemas import AttendanceOut
 from app.deps import get_db, get_current_user
-from app import models, schemas
+from app import schemas, models
+from app.models import ProjectAttendance, ProjectMember
+
+from app.services.activity_service import (
+    apply_schedule_status_rules, check_in_activity, check_out_activity
+)
+from app.services.project_service import (
+    compute_project_progress_percent,
+    update_project_progress_fields,
+)
 
 router = APIRouter()
 
 
 # ---------- Helpers ----------
-
+def coerce_uuid(value) -> UUID:
+    if value is None:
+        raise ValueError("missing")
+    if isinstance(value, UUID):
+        return value
+    return UUID(str(value))
 
 def log_action(
     db: Session,
@@ -65,6 +81,16 @@ def _to_date(value: Any) -> date:
         return date.fromisoformat(value)
     raise ValueError(f"Cannot interpret value as date: {value!r}")
 
+def capitalize_project_name(name: str) -> str:
+    """
+    Capitalize the first letter of each word in the project name.
+    Handles edge cases like empty strings, None, and preserves existing formatting.
+    """
+    if not name or not isinstance(name, str):
+        return name
+    
+    # Use title() for basic capitalization, which capitalizes first letter of each word
+    return name.title()
 
 def get_project_role_by_key(db: Session, key: str) -> models.ProjectRole:
     """
@@ -110,10 +136,10 @@ def get_member_and_role(
 def build_project_summary(
     db: Session,
     project: models.Project,
-    role_key: str | None,
-    role_name: str | None,
+    key: str | None,
+    name: str | None,
     current_user: models.User,
-    membership_id: int | None = None,   # 👈 add this
+    membership_id: int | None = None,
 ) -> schemas.ProjectWithRoleSummary:
     today = date.today()
 
@@ -139,7 +165,7 @@ def build_project_summary(
         else 0.0
     )
 
-    # ---- today's activities (unchanged logic) ----
+    # ---- today's activities ----
     todays_rows = (
         db.query(
             models.ActivitySchedule,
@@ -194,7 +220,7 @@ def build_project_summary(
             )
         )
 
-    # ---- unread messages flag (unchanged) ----
+    # ---- unread messages flag ----
     sub_read = (
         db.query(models.MessageRead.message_id)
         .filter(models.MessageRead.user_id == current_user.id)
@@ -214,9 +240,7 @@ def build_project_summary(
 
     # ---- status key ----
     status_key: str | None = None
-    if getattr(project, "status_ref", None) is not None and getattr(
-        project.status_ref, "key", None
-    ):
+    if getattr(project, "status_ref", None) is not None and getattr(project.status_ref, "key", None):
         status_key = project.status_ref.key
     elif project.status:
         status_key = project.status
@@ -237,15 +261,13 @@ def build_project_summary(
     actual_end_date = getattr(project, "actual_end_date", None)
 
     return schemas.ProjectWithRoleSummary(
-        membership_id=membership_id,  # 👈 NEW
-
+        membership_id=membership_id,
         project_id=project.id,
         project_name=project.name,
         description=project.description,
         status=status_key,
-        role_key=role_key,
-        role_name=role_name,
-
+        key=key,
+        name=name,
         address_line1=address_line1,
         address_line2=address_line2,
         city=project.city,
@@ -253,20 +275,16 @@ def build_project_summary(
         postal_code=project.postal_code,
         latitude=project.latitude,
         longitude=project.longitude,
-
         completion_percentage=completion_percentage,
         has_unread_messages=unread_exists,
         todays_activities=todays_summaries,
         project_type=getattr(project, "project_type", None),
-
         start_date=start_date,
         end_date=end_date,
         actual_start_date=actual_start_date,
         actual_end_date=actual_end_date,
-
         is_owner=(project.created_by_id == current_user.id),
     )
-
 
 
 # ---------- ROUTES: PROJECTS ----------
@@ -280,23 +298,13 @@ def create_project(
 ):
     """
     Create a Project from the new-project intake JSON.
-
     The creator is automatically added as PROJECT_OWNER for this project.
     """
 
-    # --- Infer name & description ----------------------------
     address = payload.get("address") or {}
 
-    address_line1 = (
-        address.get("line1")
-        or address.get("address1")
-        or payload.get("address_line1")
-    )
-    address_line2 = (
-        address.get("line2")
-        or address.get("address2")
-        or payload.get("address_line2")
-    )
+    address_line1 = address.get("line1") or address.get("address1") or payload.get("address_line1")
+    address_line2 = address.get("line2") or address.get("address2") or payload.get("address_line2")
 
     city = address.get("city") or payload.get("city")
     state = address.get("state") or payload.get("state")
@@ -317,7 +325,6 @@ def create_project(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
-    # Name / description
     name = (
         payload.get("project_name_final")
         or payload.get("project_name")
@@ -325,6 +332,9 @@ def create_project(
         or address_line1
         or "Untitled project"
     )
+    
+    name = capitalize_project_name(name)
+    
     description = (
         payload.get("description")
         or payload.get("summary")
@@ -332,7 +342,6 @@ def create_project(
         or ""
     )
 
-    # Default status
     default_status_key = "ON_TRACK"
     status_row = None
     if hasattr(models, "ProjectStatus"):
@@ -357,9 +366,8 @@ def create_project(
         status_id=status_row.id if status_row else None,
     )
     db.add(project)
-    db.flush()  # get project.id before membership
+    db.flush()
 
-    # --- Make current user the PROJECT_OWNER -----------------
     owner_project_role = get_project_role_by_key(db, "PROJECT_OWNER")
 
     member = models.ProjectMember(
@@ -367,12 +375,11 @@ def create_project(
         user_id=current_user.id,
         project_role_id=owner_project_role.id,
     )
-    if hasattr(member, "role_name"):
-        member.role_name = "Project Owner"
+    if hasattr(member, "name"):
+        member.name = "Project Owner"
 
     db.add(member)
 
-    # --- Audit log -------------------------------------------
     log_action(
         db=db,
         user_id=current_user.id,
@@ -418,40 +425,30 @@ def list_my_projects(
         db.query(
             models.ProjectMember.id.label("membership_id"),
             models.Project,
-            models.ProjectRole.key.label("role_key"),
-            models.ProjectRole.name.label("role_name"),
+            models.ProjectRole.key.label("key"),
+            models.ProjectRole.name.label("name"),
         )
-        .join(
-            models.Project,
-            models.ProjectMember.project_id == models.Project.id,
-        )
-        .outerjoin(
-            models.ProjectRole,
-            models.ProjectRole.id == models.ProjectMember.project_role_id,
-        )
+        .join(models.Project, models.ProjectMember.project_id == models.Project.id)
+        .outerjoin(models.ProjectRole, models.ProjectRole.id == models.ProjectMember.project_role_id)
         .filter(models.ProjectMember.user_id == current_user.id)
         .order_by(models.Project.created_at.desc())
         .all()
     )
 
     summaries: list[schemas.ProjectWithRoleSummary] = []
-
-    for membership_id, project, role_key, role_name in rows:
+    for membership_id, project, key, name in rows:
         summaries.append(
             build_project_summary(
                 db=db,
                 project=project,
-                role_key=role_key,
-                role_name=role_name,
+                key=key,
+                name=name,
                 current_user=current_user,
                 membership_id=membership_id,
             )
         )
 
     return summaries
-
-
-
 
 
 @router.get("/projects/{project_id}", response_model=schemas.ProjectWithRoleSummary)
@@ -464,17 +461,11 @@ def get_project(
         db.query(
             models.ProjectMember.id.label("membership_id"),
             models.Project,
-            models.ProjectRole.key.label("role_key"),
-            models.ProjectRole.name.label("role_name"),
+            models.ProjectRole.key.label("key"),
+            models.ProjectRole.name.label("name"),
         )
-        .join(
-            models.Project,
-            models.ProjectMember.project_id == models.Project.id,
-        )
-        .outerjoin(
-            models.ProjectRole,
-            models.ProjectRole.id == models.ProjectMember.project_role_id,
-        )
+        .join(models.Project, models.ProjectMember.project_id == models.Project.id)
+        .outerjoin(models.ProjectRole, models.ProjectRole.id == models.ProjectMember.project_role_id)
         .filter(
             models.Project.id == project_id,
             models.ProjectMember.user_id == current_user.id,
@@ -485,51 +476,33 @@ def get_project(
     if not row:
         raise HTTPException(status_code=404, detail="Project not found or not accessible")
 
-    membership_id, project, role_key, role_name = row
+    membership_id, project, key, name = row
 
     return build_project_summary(
         db=db,
         project=project,
-        role_key=role_key,
-        role_name=role_name,
+        key=key,
+        name=name,
         current_user=current_user,
         membership_id=membership_id,
     )
 
 
-
-@router.patch(
-    "/projects/{project_id}",
-    response_model=schemas.ProjectWithRoleSummary,
-)
+@router.patch("/projects/{project_id}", response_model=schemas.ProjectWithRoleSummary)
 def update_project(
     project_id: UUID,
     payload: schemas.ProjectUpdateRequest,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
-    """
-    Update a project (name, details, status, address, type, end date).
-    Logs changes in AuditLog.
-
-    NOTE: right now any member can update. Later we can restrict
-    to PROJECT_OWNER / PROJECT_CO_OWNER based on role_key.
-    """
-
     row = (
         db.query(
             models.Project,
-            models.ProjectRole.key.label("role_key"),
-            models.ProjectRole.name.label("role_name"),
+            models.ProjectRole.key.label("key"),
+            models.ProjectRole.name.label("name"),
         )
-        .join(
-            models.ProjectMember,
-            models.ProjectMember.project_id == models.Project.id,
-        )
-        .outerjoin(
-            models.ProjectRole,
-            models.ProjectRole.id == models.ProjectMember.project_role_id,
-        )
+        .join(models.ProjectMember, models.ProjectMember.project_id == models.Project.id)
+        .outerjoin(models.ProjectRole, models.ProjectRole.id == models.ProjectMember.project_role_id)
         .filter(
             models.Project.id == project_id,
             models.ProjectMember.user_id == current_user.id,
@@ -538,17 +511,13 @@ def update_project(
     )
 
     if not row:
-        raise HTTPException(
-            status_code=404,
-            detail="Project not found or not accessible",
-        )
+        raise HTTPException(status_code=404, detail="Project not found or not accessible")
 
-    project, role_key, role_name = row
+    project, key, name = row
 
     changes: Dict[str, Dict[str, Any]] = {}
 
     def apply(field: str, new_value: Any):
-        """Only apply and log if value is not None and actually changed."""
         if new_value is None:
             return
         old_value = getattr(project, field, None)
@@ -556,17 +525,14 @@ def update_project(
             setattr(project, field, new_value)
             changes[field] = {"old": old_value, "new": new_value}
 
-    # Name
     name_to_apply = payload.name or getattr(payload, "project_name", None)
+    if name_to_apply:
+        name_to_apply = capitalize_project_name(name_to_apply)
     apply("name", name_to_apply)
-
-    # Description
     apply("description", payload.description)
 
-    # Address
     if hasattr(payload, "address_line1"):
         apply("address_line1", payload.address_line1)
-
     if hasattr(payload, "address_line2"):
         apply("address_line2", payload.address_line2)
 
@@ -574,11 +540,9 @@ def update_project(
     apply("state", payload.state)
     apply("postal_code", payload.postal_code)
 
-    # Project type
     if hasattr(payload, "project_type"):
         apply("project_type", payload.project_type)
 
-    # End date
     if getattr(payload, "end_date", None) is not None:
         try:
             new_end_date = _to_date(payload.end_date)
@@ -586,21 +550,13 @@ def update_project(
             raise HTTPException(status_code=400, detail=str(e))
 
         old_end_date = getattr(project, "end_date", None)
-
         if new_end_date != old_end_date:
             project.end_date = new_end_date
-
-            def _to_iso(d):
-                if isinstance(d, (date, datetime)):
-                    return d.isoformat()
-                return d
-
             changes["end_date"] = {
-                "old": _to_iso(old_end_date),
-                "new": _to_iso(new_end_date),
+                "old": old_end_date.isoformat() if old_end_date else None,
+                "new": new_end_date.isoformat() if new_end_date else None,
             }
 
-    # Status
     if payload.status is not None:
         status_key = payload.status.upper()
         old_status = project.status
@@ -618,26 +574,11 @@ def update_project(
             new_status_id = status_row.id if status_row else None
             if hasattr(project, "status_id"):
                 project.status_id = new_status_id
-        else:
-            status_row = None  # noqa
 
         if status_key != old_status:
             changes["status"] = {"old": old_status, "new": status_key}
         if old_status_id != new_status_id:
             changes["status_id"] = {"old": old_status_id, "new": new_status_id}
-
-    def _normalize_for_json(value):
-        if isinstance(value, (date, datetime)):
-            return value.isoformat()
-        if isinstance(value, UUID):
-            return str(value)
-        if isinstance(value, dict):
-            return {k: _normalize_for_json(v) for k, v in value.items()}
-        if isinstance(value, (list, tuple)):
-            return [_normalize_for_json(v) for v in value]
-        return value
-
-    normalized_changes = _normalize_for_json(changes)
 
     if changes:
         log_action(
@@ -647,7 +588,7 @@ def update_project(
             entity_type="Project",
             entity_id=project.id,
             project_id=project.id,
-            metadata={"changes": normalized_changes},
+            metadata={"changes": changes},
         )
 
     db.commit()
@@ -656,10 +597,300 @@ def update_project(
     return build_project_summary(
         db=db,
         project=project,
-        role_key=role_key,
-        role_name=role_name,
+        key=key,
+        name=name,
         current_user=current_user,
     )
+    
+@router.post("/projects/{project_id}/activities/{activity_id}/checkin", response_model=AttendanceOut)
+def api_check_in(
+    project_id: UUID,
+    activity_id: UUID,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    raw_user_id = getattr(user, "id", None) or getattr(user, "user_id", None) or getattr(user, "sub", None)
+    try:
+        user_uuid = coerce_uuid(raw_user_id)
+    except Exception:
+        raise HTTPException(status_code=401, detail=f"Unauthenticated: invalid user id ({raw_user_id})")
+
+    membership = (
+        db.query(ProjectMember)
+        .filter(ProjectMember.project_id == project_id, ProjectMember.user_id == user_uuid)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=403, detail="You are not a member of this project")
+
+    return check_in_activity(db, project_id, activity_id, membership.id)
+
+
+@router.post("/projects/{project_id}/activities/{activity_id}/checkout", response_model=AttendanceOut)
+def api_check_out(
+    project_id: UUID,
+    activity_id: UUID,
+    db: Session = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    raw_user_id = getattr(user, "id", None) or getattr(user, "user_id", None) or getattr(user, "sub", None)
+    try:
+        user_uuid = coerce_uuid(raw_user_id)
+    except Exception:
+        raise HTTPException(status_code=401, detail=f"Unauthenticated: invalid user id ({raw_user_id})")
+
+    membership = (
+        db.query(ProjectMember)
+        .filter(ProjectMember.project_id == project_id, ProjectMember.user_id == user_uuid)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=403, detail="You are not a member of this project")
+
+    return check_out_activity(db, project_id, activity_id, membership.id)
+
+@router.get("/projects/{project_id}/attendance/active")
+def api_active_attendance(project_id: str, db: Session = Depends(get_db), user=Depends(get_current_user)):
+    rows = db.query(ProjectAttendance).filter(
+        ProjectAttendance.project_id == project_id,
+        ProjectAttendance.checked_out_at.is_(None),
+    ).all()
+
+    # Return simple shape for frontend:
+    return [
+        {
+            "activity_schedule_id": r.activity_schedule_id,
+            "member_id": r.member_id,
+            "checked_in_at": r.checked_in_at,
+        }
+        for r in rows
+    ]
+
+# ---------- ACTIVITY CATALOG + SCHEDULING ----------
+
+
+@router.get("/projects/{project_id}/activity-schedules", response_model=List[schemas.ActivityScheduleRead])
+def list_activity_schedules_for_project(
+    project_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    membership = (
+        db.query(models.ProjectMember)
+        .filter(models.ProjectMember.project_id == project_id, models.ProjectMember.user_id == current_user.id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=404, detail="Project not found or not accessible")
+
+    rows = (
+        db.query(models.ActivitySchedule, models.Activity)
+        .join(models.Activity, models.ActivitySchedule.activity_id == models.Activity.id)
+        .filter(models.ActivitySchedule.project_id == project_id)
+        .order_by(models.ActivitySchedule.scheduled_start_date.asc(), models.Activity.name.asc())
+        .all()
+    )
+
+    result: List[schemas.ActivityScheduleRead] = []
+    for sched, activity in rows:
+        result.append(
+            schemas.ActivityScheduleRead(
+                id=sched.id,
+                project_id=sched.project_id,
+                activity_id=sched.activity_id,
+                activity_name=activity.name,
+                description=activity.description,
+                project_member_id=sched.project_member_id,
+                scheduled_start_date=sched.scheduled_start_date,
+                scheduled_end_date=sched.scheduled_end_date,
+                actual_start_date=sched.actual_start_date,
+                actual_end_date=sched.actual_end_date,
+                status=sched.status.value if sched.status else None,
+            )
+        )
+
+    return result
+
+
+@router.post("/projects/{project_id}/activity-schedules", response_model=schemas.ActivityScheduleRead)
+def create_activity_schedule(
+    project_id: UUID,
+    payload: schemas.ActivityScheduleItemCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    membership = (
+        db.query(models.ProjectMember)
+        .filter(models.ProjectMember.project_id == project_id, models.ProjectMember.user_id == current_user.id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=404, detail="Project not found or not accessible")
+
+    project = db.query(models.Project).filter(models.Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    activity = db.query(models.Activity).filter(models.Activity.id == payload.activity_id).first()
+    if not activity:
+        raise HTTPException(status_code=400, detail=f"Invalid activity_id: {payload.activity_id}. Activity not found.")
+
+    assigned_pm = None
+    if payload.project_member_id is not None:
+        assigned_pm = (
+            db.query(models.ProjectMember)
+            .filter(models.ProjectMember.id == payload.project_member_id, models.ProjectMember.project_id == project_id)
+            .first()
+        )
+        if not assigned_pm:
+            raise HTTPException(status_code=400, detail="Invalid project_member_id for this project")
+
+    sched = models.ActivitySchedule(
+        project_id=project_id,
+        activity_id=payload.activity_id,
+        project_member_id=assigned_pm.id if assigned_pm else None,
+        scheduled_start_date=payload.scheduled_start_date,
+        scheduled_end_date=payload.scheduled_end_date,
+    )
+
+    # ✅ enforce your label rules at creation time
+    apply_schedule_status_rules(sched)
+
+    db.add(sched)
+    db.flush()
+
+    log_action(
+        db=db,
+        user_id=current_user.id,
+        action="ACTIVITY_SCHEDULE_CREATED",
+        entity_type="ActivitySchedule",
+        entity_id=sched.id,
+        project_id=project_id,
+        metadata={
+            "activity_name": activity.name,
+            "scheduled_start_date": str(sched.scheduled_start_date),
+            "scheduled_end_date": str(sched.scheduled_end_date) if sched.scheduled_end_date else None,
+            "assigned": assigned_pm is not None,
+        },
+    )
+
+    # optional: update progress immediately on schedule create
+    progress = compute_project_progress_percent(project_id, db)
+    update_project_progress_fields(project, progress)
+
+    db.commit()
+    db.refresh(sched)
+
+    return schemas.ActivityScheduleRead(
+        id=sched.id,
+        project_id=sched.project_id,
+        activity_id=sched.activity_id,
+        activity_name=activity.name,
+        description=activity.description,
+        project_member_id=sched.project_member_id,
+        scheduled_start_date=sched.scheduled_start_date,
+        scheduled_end_date=sched.scheduled_end_date,
+        actual_start_date=sched.actual_start_date,
+        actual_end_date=sched.actual_end_date,
+        status=sched.status.value if sched.status else None,
+    )
+
+
+@router.patch("/projects/{project_id}/activity-schedules/{schedule_id}", response_model=schemas.ActivityScheduleRead)
+def update_activity_schedule(
+    project_id: UUID,
+    schedule_id: UUID,
+    payload: schemas.ActivityScheduleUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    membership = (
+        db.query(models.ProjectMember)
+        .filter(models.ProjectMember.project_id == project_id, models.ProjectMember.user_id == current_user.id)
+        .first()
+    )
+    if not membership:
+        raise HTTPException(status_code=404, detail="Project not found or not accessible")
+
+    sched = (
+        db.query(models.ActivitySchedule)
+        .filter(models.ActivitySchedule.id == schedule_id, models.ActivitySchedule.project_id == project_id)
+        .first()
+    )
+    if not sched:
+        raise HTTPException(status_code=404, detail="Activity schedule not found")
+
+    activity = db.query(models.Activity).filter(models.Activity.id == sched.activity_id).first()
+    project = db.query(models.Project).filter(models.Project.id == project_id).first()
+
+    if payload.scheduled_start_date is not None:
+        sched.scheduled_start_date = payload.scheduled_start_date
+    if payload.scheduled_end_date is not None:
+        sched.scheduled_end_date = payload.scheduled_end_date
+
+    # handle assignment changes (explicitly allow None)
+    if hasattr(payload, "project_member_id"):
+        if payload.project_member_id is None:
+            sched.project_member_id = None
+            log_action(
+                db=db,
+                user_id=current_user.id,
+                action="ACTIVITY_SCHEDULE_UNASSIGNED",
+                entity_type="ActivitySchedule",
+                entity_id=sched.id,
+                project_id=project_id,
+                metadata={"activity_name": activity.name if activity else None},
+            )
+        else:
+            assigned_pm = (
+                db.query(models.ProjectMember)
+                .filter(models.ProjectMember.id == payload.project_member_id, models.ProjectMember.project_id == project_id)
+                .first()
+            )
+            if not assigned_pm:
+                raise HTTPException(status_code=400, detail="Invalid project_member_id for this project")
+            sched.project_member_id = assigned_pm.id
+            log_action(
+                db=db,
+                user_id=current_user.id,
+                action="ACTIVITY_SCHEDULE_ASSIGNED",
+                entity_type="ActivitySchedule",
+                entity_id=sched.id,
+                project_id=project_id,
+                metadata={"activity_name": activity.name if activity else None},
+            )
+
+    # ✅ enforce your label rules after any change
+    apply_schedule_status_rules(sched)
+
+    # update project progress (optional but recommended)
+    if project:
+        progress = compute_project_progress_percent(project_id, db)
+        update_project_progress_fields(project, progress)
+
+    db.commit()
+    db.refresh(sched)
+
+    return schemas.ActivityScheduleRead(
+        id=sched.id,
+        project_id=sched.project_id,
+        activity_id=sched.activity_id,
+        activity_name=activity.name if activity else None,
+        description=activity.description if activity else None,
+        project_member_id=sched.project_member_id,
+        scheduled_start_date=sched.scheduled_start_date,
+        scheduled_end_date=sched.scheduled_end_date,
+        actual_start_date=sched.actual_start_date,
+        actual_end_date=sched.actual_end_date,
+        status=sched.status.value if sched.status else None,
+    )
+
+
+# --- Actual Start Date Endpoint (Member starts work) ---
+
+
+class ActualStartUpdate(BaseModel):
+    actual_start_date: date
 
 
 @router.get(
@@ -693,8 +924,8 @@ def get_project_members(
             models.User.full_name,
             models.User.email,
             models.User.phone_number,
-            models.ProjectRole.key.label("role_key"),
-            models.ProjectRole.name.label("role_name"),
+            models.ProjectRole.key.label("key"),
+            models.ProjectRole.name.label("name"),
         )
         .join(
             models.ProjectMember,
@@ -715,19 +946,14 @@ def get_project_members(
             full_name=row.full_name,
             email=row.email,
             phone_number=row.phone_number,
-            role_key=row.role_key,
-            role_name=row.role_name,
+            key=row.key,
+            name=row.name,
         )
         for row in rows
     ]
 
-
-# ---------- MEMBER ROLE MANAGEMENT ----------
-
-
 class ProjectMemberRoleUpdate(BaseModel):
-    role_key: str  # 'PROJECT_OWNER' | 'PROJECT_CO_OWNER' | 'PROJECT_TEAM_MEMBER'
-
+    key: str  # 'PROJECT_OWNER' | 'PROJECT_CO_OWNER' | 'PROJECT_TEAM_ME
 
 @router.post(
     "/projects/{project_id}/members/{member_id}/role",
@@ -762,7 +988,7 @@ def update_project_member_role(
         )
 
     # 2) Resolve target role
-    target_role_key = payload.role_key.strip().upper()
+    target_role_key = payload.key.strip().upper()
 
     if target_role_key not in {
         "PROJECT_OWNER",
@@ -829,12 +1055,12 @@ def update_project_member_role(
             prev_owner_member, _ = existing_owner
             if prev_owner_member.id != target_member.id:
                 prev_owner_member.project_role_id = co_project_role.id
-                if hasattr(prev_owner_member, "role_name"):
-                    prev_owner_member.role_name = "Co-Owner"
+                if hasattr(prev_owner_member, "name"):
+                    prev_owner_member.name = "Co-Owner"
 
         target_member.project_role_id = target_project_role.id
-        if hasattr(target_member, "role_name"):
-            target_member.role_name = "Project Owner"
+        if hasattr(target_member, "name"):
+            target_member.name = "Project Owner"
 
     elif target_role_key == "PROJECT_CO_OWNER":
         # Only Owner can promote to Co-Owner
@@ -861,8 +1087,8 @@ def update_project_member_role(
             )
 
         target_member.project_role_id = target_project_role.id
-        if hasattr(target_member, "role_name"):
-            target_member.role_name = "Co-Owner"
+        if hasattr(target_member, "name"):
+            target_member.name = "Co-Owner"
 
     elif target_role_key == "PROJECT_TEAM_MEMBER":
         # Owner & Co-Owner can set Team Member roles
@@ -880,8 +1106,8 @@ def update_project_member_role(
             )
 
         target_member.project_role_id = target_project_role.id
-        if hasattr(target_member, "role_name"):
-            target_member.role_name = "Team Member"
+        if hasattr(target_member, "name"):
+            target_member.name = "Team Member"
 
     db.add(target_member)
     db.commit()
@@ -893,8 +1119,8 @@ def update_project_member_role(
             models.User.full_name,
             models.User.email,
             models.User.phone_number,
-            models.ProjectRole.key.label("role_key"),
-            models.ProjectRole.name.label("role_name"),
+            models.ProjectRole.key.label("key"),
+            models.ProjectRole.name.label("name"),
         )
         .join(
             models.ProjectMember,
@@ -922,223 +1148,11 @@ def update_project_member_role(
         full_name=row.full_name,
         email=row.email,
         phone_number=row.phone_number,
-        role_key=row.role_key,
-        role_name=row.role_name,
+        key=row.key,
+        name=row.name,
     )
-
-# ---------- ACTIVITY CATALOG + SCHEDULING ----------
-
-
-@router.get(
-    "/activities",
-    response_model=List[schemas.ActivityDefinitionRead],
-)
-def list_activities(
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """
-    List all activity definitions (global catalog + custom).
-    """
-    rows = (
-        db.query(models.Activity)
-        .order_by(models.Activity.name.asc())
-        .all()
-    )
-    return rows
-
-
-@router.post(
-    "/activities",
-    response_model=schemas.ActivityDefinitionRead,
-)
-def create_activity_definition(
-    payload: schemas.ActivityDefinitionCreate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """
-    Create a new activity definition in the catalog (custom activity).
-    """
-    activity = models.Activity(
-        name=payload.name,
-        description=payload.description,
-        is_custom=True,
-        created_by_id=current_user.id,
-    )
-    db.add(activity)
-
-    log_action(
-        db=db,
-        user_id=current_user.id,
-        action="ACTIVITY_DEFINITION_CREATED",
-        entity_type="Activity",
-        entity_id=activity.id,
-        project_id=None,
-        metadata={"name": activity.name},
-    )
-
-    db.commit()
-    db.refresh(activity)
-    return activity
-
-
-@router.get(
-    "/projects/{project_id}/activity-schedules",
-    response_model=List[schemas.ActivityScheduleRead],
-)
-def list_activity_schedules_for_project(
-    project_id: UUID,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """
-    List all scheduled activities for a project, ordered by scheduled_start_date.
-    """
-    membership = (
-        db.query(models.ProjectMember)
-        .filter(
-            models.ProjectMember.project_id == project_id,
-            models.ProjectMember.user_id == current_user.id,
-        )
-        .first()
-    )
-    if not membership:
-        raise HTTPException(status_code=404, detail="Project not found or not accessible")
-
-    rows = (
-        db.query(
-            models.ActivitySchedule,
-            models.Activity,
-        )
-        .join(models.Activity, models.ActivitySchedule.activity_id == models.Activity.id)
-        .filter(models.ActivitySchedule.project_id == project_id)
-        .order_by(
-            models.ActivitySchedule.scheduled_start_date.asc(),
-            models.Activity.name.asc(),
-        )
-        .all()
-    )
-
-    result: List[schemas.ActivityScheduleRead] = []
-    for sched, activity in rows:
-        result.append(
-            schemas.ActivityScheduleRead(
-                id=sched.id,
-                project_id=sched.project_id,
-                activity_id=sched.activity_id,
-                activity_name=activity.name,
-                description=activity.description,
-                project_member_id=sched.project_member_id,
-                scheduled_start_date=sched.scheduled_start_date,
-                scheduled_end_date=sched.scheduled_end_date,
-                actual_start_date=sched.actual_start_date,
-                actual_end_date=sched.actual_end_date,
-                status=sched.status.value if sched.status else None,
-            )
-        )
-
-    return result
-
-
-@router.post(
-    "/projects/{project_id}/activity-schedules",
-    response_model=schemas.ActivityScheduleRead,
-)
-def create_activity_schedule(
-    project_id: UUID,
-    payload: schemas.ActivityScheduleItemCreate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """
-    Schedule a catalog activity onto a project.
-    """
-
-    membership = (
-        db.query(models.ProjectMember)
-        .filter(
-            models.ProjectMember.project_id == project_id,
-            models.ProjectMember.user_id == current_user.id,
-        )
-        .first()
-    )
-    if not membership:
-        raise HTTPException(status_code=404, detail="Project not found or not accessible")
-
-    project = db.query(models.Project).filter(models.Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-
-    activity = (
-        db.query(models.Activity)
-        .filter(models.Activity.id == payload.activity_id)
-        .first()
-    )
-    if not activity:
-        raise HTTPException(status_code=400, detail="Invalid activity_id")
-
-    assigned_pm = None
-    if payload.project_member_id is not None:
-        assigned_pm = (
-            db.query(models.ProjectMember)
-            .filter(
-                models.ProjectMember.id == payload.project_member_id,
-                models.ProjectMember.project_id == project_id,
-            )
-            .first()
-        )
-        if not assigned_pm:
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid project_member_id for this project",
-            )
-
-    sched = models.ActivitySchedule(
-        project_id=project_id,
-        activity_id=activity.id,
-        project_member_id=assigned_pm.id if assigned_pm else None,
-        scheduled_start_date=payload.scheduled_start_date,
-        scheduled_end_date=payload.scheduled_end_date,
-        status=models.ActivityStatus.SCHEDULED,
-    )
-    db.add(sched)
-    db.flush()
-
-    log_action(
-        db=db,
-        user_id=current_user.id,
-        action="ACTIVITY_SCHEDULE_CREATED",
-        entity_type="ActivitySchedule",
-        entity_id=sched.id,
-        project_id=project_id,
-        metadata={
-            "activity_name": activity.name,
-            "scheduled_start_date": str(sched.scheduled_start_date),
-            "scheduled_end_date": str(sched.scheduled_end_date)
-            if sched.scheduled_end_date
-            else None,
-        },
-    )
-
-    db.commit()
-    db.refresh(sched)
-
-    return schemas.ActivityScheduleRead(
-        id=sched.id,
-        project_id=sched.project_id,
-        activity_id=sched.activity_id,
-        activity_name=activity.name,
-        description=activity.description,
-        project_member_id=sched.project_member_id,
-        scheduled_start_date=sched.scheduled_start_date,
-        scheduled_end_date=sched.scheduled_end_date,
-        actual_start_date=sched.actual_start_date,
-        actual_end_date=sched.actual_end_date,
-        status=sched.status.value if sched.status else None,
-    )
-
-
+    
+    
 # GET catalog of activities (DB stored)
 @router.get("/projects/{project_id}/activities/catalog")
 def get_activity_catalog(
@@ -1174,182 +1188,24 @@ def get_activity_catalog(
         for a in items
     ]
 
-
-@router.get("/projects/{project_id}/activities")
-def list_project_activities(
-    project_id: UUID,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """
-    Return all scheduled activities for this project, in the shape
-    expected by the frontend `Activity` interface:
-      {
-        id: string,
-        project_id: string,
-        project_member_id?: number,
-        title: string,
-        description?: string,
-        scheduled_date?: string (ISO),
-        status?: string,
-        completed_at?: string (ISO)
-      }
-    """
-
-    # Ensure the current user is a member of the project
-    membership = (
-        db.query(models.ProjectMember)
-        .filter(
-            models.ProjectMember.project_id == project_id,
-            models.ProjectMember.user_id == current_user.id,
-        )
-        .first()
-    )
-    if not membership:
-        raise HTTPException(status_code=404, detail="Project not found or not accessible")
-
-    # Join ActivitySchedule with Activity to pull the catalog info
-    rows = (
-        db.query(
-            models.ActivitySchedule,
-            models.Activity.name.label("activity_name"),
-            models.Activity.description.label("activity_description"),
-        )
-        .join(
-            models.Activity,
-            models.Activity.id == models.ActivitySchedule.activity_id,
-        )
-        .filter(models.ActivitySchedule.project_id == project_id)
-        .order_by(models.ActivitySchedule.scheduled_start_date.asc())
-        .all()
-    )
-
-    activities: list[dict] = []
-    for sched, activity_name, activity_description in rows:
-        activities.append(
-            {
-                "id": str(sched.id),
-                "project_id": str(sched.project_id),
-                "project_member_id": sched.project_member_id,
-                "title": activity_name,
-                "description": activity_description,
-                "scheduled_date": (
-                    sched.scheduled_start_date.isoformat()
-                    if sched.scheduled_start_date
-                    else None
-                ),
-                "status": (
-                    sched.status.value if hasattr(sched.status, "value") else sched.status
-                ),
-                "completed_at": (
-                    sched.actual_end_date.isoformat()
-                    if sched.actual_end_date
-                    else None
-                ),
-            }
-        )
-
-    return activities
-
-
-# 🔹 POST create scheduled activity (with optional new custom Activity)
-@router.post("/projects/{project_id}/activities")
-def create_scheduled_activity(
-    project_id: UUID,
-    payload: schemas.ActivityCreatePayload,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    # 0. Confirm membership
-    membership = (
-        db.query(models.ProjectMember)
-        .filter(
-            models.ProjectMember.project_id == project_id,
-            models.ProjectMember.user_id == current_user.id,
-        )
-        .first()
-    )
-    if not membership:
-        raise HTTPException(status_code=403, detail="Not a project member.")
-
-    # 1. Resolve or create the Activity
-    activity_id: UUID | None = None
-
-    # Case A: create a new custom activity
-    create_custom = (
-        payload.title.startswith("custom_") or payload.activity_id is None
-    )
-
-    if create_custom:
-        new_activity = models.Activity(
-            name=payload.title,
-            description=payload.description,
-            is_custom=True,
-            created_by_id=current_user.id,
-        )
-        db.add(new_activity)
-        db.flush()  # 🔑 get new_activity.id without committing yet
-        activity_id = new_activity.id
-    else:
-        # Case B: use existing activity_id from payload
-        activity = (
-            db.query(models.Activity)
-            .filter(models.Activity.id == payload.activity_id)
-            .first()
-        )
-        if not activity:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Activity {payload.activity_id} not found",
-            )
-        activity_id = activity.id
-
-    # 2. Who is this scheduled for?
-    # If no project_member_id provided, default to the current membership.id
-    assignee_member_id = payload.project_member_id or membership.id
-
-    # 3. Create the scheduled row (now with a real activity_id)
-    schedule = models.ActivitySchedule(
-        project_id=project_id,
-        activity_id=activity_id,  # ✅ no longer None
-        project_member_id=assignee_member_id,  # assigned to someone on the project
-        scheduled_start_date=payload.scheduled_date,
-        scheduled_end_date=None,
-        status=models.ActivityStatus.SCHEDULED,
-    )
-
-    db.add(schedule)
-    db.commit()
-    db.refresh(schedule)
-
-    return {
-        "id": str(schedule.id),
-        "title": payload.title,
-        "scheduled_date": str(schedule.scheduled_start_date),
-        "status": schedule.status.value,
-    }
-
-
-# ---------- CHECK-INS ----------
-
-
 @router.post(
-    "/projects/{project_id}/activities/{activity_id}/checkin",
+    "/projects/{project_id}/activity-schedules/{schedule_id}/completion/submit",
+    response_model=schemas.ActivityCompletionRead,
+    status_code=status.HTTP_201_CREATED,
 )
-def check_in_to_activity(
+def submit_activity_completion(
     project_id: UUID,
-    activity_id: UUID,
-    payload: Dict[str, Any] = Body(default={}),
+    schedule_id: UUID,
+    payload: schemas.CompletionSubmit,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
     """
-    Check in the current user to a scheduled activity.
-
-    NOTE: activity_id here refers to ActivitySchedule.id (scheduled row).
+    Team member submits their completion of an activity.
+    Creates a pending completion request for owner review.
     """
-
-    membership = (
+    # Verify user is a member of this project
+    member = (
         db.query(models.ProjectMember)
         .filter(
             models.ProjectMember.project_id == project_id,
@@ -1357,232 +1213,84 @@ def check_in_to_activity(
         )
         .first()
     )
-    if not membership:
-        raise HTTPException(status_code=404, detail="Project not found or not accessible")
-
-    sched = (
+    if not member:
+        raise HTTPException(status_code=403, detail="Not a member of this project")
+    
+    # Verify schedule exists and belongs to project
+    schedule = (
         db.query(models.ActivitySchedule)
         .filter(
-            models.ActivitySchedule.id == activity_id,
+            models.ActivitySchedule.id == schedule_id,
             models.ActivitySchedule.project_id == project_id,
         )
         .first()
     )
-    if not sched:
+    if not schedule:
         raise HTTPException(status_code=404, detail="Activity schedule not found")
-
-    # Close any open check-ins for this member on this project
-    now = datetime.utcnow()
-    open_checkins = (
-        db.query(models.MemberCheckIn)
-        .filter(
-            models.MemberCheckIn.project_id == project_id,
-            models.MemberCheckIn.project_member_id == membership.id,
-            models.MemberCheckIn.check_out_time.is_(None),
-        )
-        .all()
-    )
-    for oc in open_checkins:
-        oc.check_out_time = now
-
-    notes = payload.get("notes")
-
-    checkin = models.MemberCheckIn(
-        project_id=project_id,
-        project_member_id=membership.id,
-        activity_schedule_id=sched.id,
-        check_in_time=now,
-        notes=notes,
-    )
-    db.add(checkin)
-
-    log_action(
-        db=db,
-        user_id=current_user.id,
-        action="CHECK_IN",
-        entity_type="MemberCheckIn",
-        entity_id=checkin.id,
-        project_id=project_id,
-        metadata={
-            "activity_schedule_id": str(sched.id),
-            "notes": notes,
-        },
-    )
-
-    db.commit()
-    db.refresh(checkin)
-
-    return {
-        "id": str(checkin.id),
-        "project_id": str(checkin.project_id),
-        "project_member_id": checkin.project_member_id,
-        "activity_schedule_id": str(checkin.activity_schedule_id)
-        if checkin.activity_schedule_id
-        else None,
-        "check_in_time": checkin.check_in_time.isoformat(),
-        "check_out_time": checkin.check_out_time.isoformat()
-        if checkin.check_out_time
-        else None,
-        "notes": checkin.notes,
-    }
-
-
-@router.post(
-    "/checkins/{checkin_id}/checkout",
-)
-def check_out(
-    checkin_id: UUID,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """
-    Check out of a previously opened check-in.
-    """
-
-    checkin = (
-        db.query(models.MemberCheckIn)
-        .filter(models.MemberCheckIn.id == checkin_id)
-        .first()
-    )
-    if not checkin:
-        raise HTTPException(status_code=404, detail="Check-in not found")
-
-    membership = (
-        db.query(models.ProjectMember)
-        .filter(
-            models.ProjectMember.id == checkin.project_member_id,
-            models.ProjectMember.user_id == current_user.id,
-        )
-        .first()
-    )
-    if not membership:
-        raise HTTPException(status_code=403, detail="Not authorized to check out this entry")
-
-    if checkin.check_out_time is not None:
-        return {
-            "id": str(checkin.id),
-            "project_id": str(checkin.project_id),
-            "project_member_id": checkin.project_member_id,
-            "activity_schedule_id": str(checkin.activity_schedule_id)
-            if checkin.activity_schedule_id
-            else None,
-            "check_in_time": checkin.check_in_time.isoformat(),
-            "check_out_time": checkin.check_out_time.isoformat(),
-            "notes": checkin.notes,
-        }
-
-    now = datetime.utcnow()
-    checkin.check_out_time = now
-
-    log_action(
-        db=db,
-        user_id=current_user.id,
-        action="CHECK_OUT",
-        entity_type="MemberCheckIn",
-        entity_id=checkin.id,
-        project_id=checkin.project_id,
-        metadata={
-            "activity_schedule_id": str(checkin.activity_schedule_id)
-            if checkin.activity_schedule_id
-            else None
-        },
-    )
-
-    db.commit()
-    db.refresh(checkin)
-
-    return {
-        "id": str(checkin.id),
-        "project_id": str(checkin.project_id),
-        "project_member_id": checkin.project_member_id,
-        "activity_schedule_id": str(checkin.activity_schedule_id)
-        if checkin.activity_schedule_id
-        else None,
-        "check_in_time": checkin.check_in_time.isoformat(),
-        "check_out_time": checkin.check_out_time.isoformat()
-        if checkin.check_out_time
-        else None,
-        "notes": checkin.notes,
-    }
-
-@router.post(
-    "/projects/{project_id}/activity-schedules/{activity_schedule_id}/assignments",
-    response_model=schemas.ActivityScheduleRead,
-)
-def assign_activity(
-    project_id: UUID,
-    activity_schedule_id: UUID,
-    payload: schemas.ActivityAssignmentCreate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    # ✅ permission: owner/co-owner
-    membership = (
-        db.query(models.ProjectMember)
-        .options(joinedload(models.ProjectMember.project_role))
-        .filter(
-            models.ProjectMember.project_id == project_id,
-            models.ProjectMember.user_id == current_user.id
-        )
-        .first()
-    )
-    if not membership or membership.project_role.key not in ("PROJECT_OWNER", "PROJECT_CO_OWNER"):
-        raise HTTPException(status_code=403, detail="Not authorized.")
-
-    # Find the activity schedule with eager loading
-    activity_schedule = (
-        db.query(models.ActivitySchedule)
-        .options(
-            joinedload(models.ActivitySchedule.activity),  # 👈 Add this
-            joinedload(models.ActivitySchedule.project_member)  # 👈 And this if needed
-        )
-        .filter(
-            models.ActivitySchedule.id == activity_schedule_id,
-            models.ActivitySchedule.project_id == project_id
-        )
-        .first()
-    )
-    if not activity_schedule:
-        raise HTTPException(status_code=404, detail="Activity schedule not found.")
-
-    # Validate target membership belongs to same project
-    target_member = (
-        db.query(models.ProjectMember)
-        .filter(
-            models.ProjectMember.id == payload.membership_id,
-            models.ProjectMember.project_id == project_id
-        )
-        .first()
-    )
-    if not target_member:
-        raise HTTPException(status_code=404, detail="Member not found.")
-
-    # Update the activity_schedule with the assigned member
-    activity_schedule.project_member_id = payload.membership_id
     
+    # Verify this member is assigned to this activity
+    if schedule.project_member_id != member.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not assigned to this activity"
+        )
+    
+    # Check if completion already exists
+    existing = (
+        db.query(models.ActivityCompletion)
+        .filter(
+            models.ActivityCompletion.activity_schedule_id == schedule_id
+        )
+        .first()
+    )
+    
+    if existing:
+        # Allow updating if still pending
+        if existing.status != "pending":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Completion has already been {existing.status}"
+            )
+        
+        # Update the existing pending completion
+        existing.submitted_actual_end_date = payload.actual_end_date
+        db.commit()
+        db.refresh(existing)
+        return existing
+    
+    # Create completion request
+    completion = models.ActivityCompletion(
+        project_id=project_id,
+        activity_schedule_id=schedule_id,
+        project_member_id=member.id,
+        submitted_actual_end_date=payload.actual_end_date,
+        status="pending",
+    )
+    
+    # ✅ UPDATE ACTIVITY STATUS TO PENDING_COMPLETION
+    schedule.status = models.ActivityStatus.PENDING_COMPLETION
+    
+    db.add(completion)
+    db.add(schedule)
     db.commit()
-    db.refresh(activity_schedule)
-    return activity_schedule
-
-# ---------- MESSAGES: list, create, mark read ----------
+    db.refresh(completion)
+    
+    return completion
 
 @router.get(
-    "/projects/{project_id}/messages",
-    response_model=List[schemas.ProjectMessageRead],
+    "/projects/{project_id}/completions/pending",
+    response_model=List[schemas.ActivityCompletionRead],
 )
-def get_project_messages(
+def get_pending_completions(
     project_id: UUID,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
-    limit: int = Query(50, ge=1, le=200),
-    before: Optional[datetime] = Query(None),
 ):
     """
-    Paginated list of messages for a project.
-    - Returns latest messages first by default.
+    Owner/Co-Owner views all pending completion requests for their project.
     """
-
-    membership = (
+    # Get the member record
+    member = (
         db.query(models.ProjectMember)
         .filter(
             models.ProjectMember.project_id == project_id,
@@ -1590,310 +1298,248 @@ def get_project_messages(
         )
         .first()
     )
-    if not membership:
-        raise HTTPException(status_code=404, detail="Project not found or not accessible")
-
-    q = (
-        db.query(models.Message, models.User)
-        .outerjoin(models.User, models.Message.sender_id == models.User.id)
-        .filter(models.Message.project_id == project_id)
-        .order_by(models.Message.created_at.desc())
-    )
-
-    if before is not None:
-        q = q.filter(models.Message.created_at < before)
-
-    rows = q.limit(limit).all()
-
-    results: List[schemas.ProjectMessageRead] = []
-    for message, user in rows:
-        sender_name = None
-        if user:
-            sender_name = user.full_name or user.email
-
-        attachments = [
-            schemas.MessageAttachmentRead.from_orm(att)
-            for att in message.attachments
-        ]
-
-        results.append(
-            schemas.ProjectMessageRead(
-                id=message.id,
-                project_id=message.project_id,
-                sender_id=message.sender_id,
-                sender_name=sender_name,
-                content=message.content,
-                message_type=message.message_type,
-                created_at=message.created_at,
-                attachments=attachments,
-            )
+    if not member:
+        raise HTTPException(
+            status_code=403, 
+            detail="Not a member of this project"
         )
-
-    return results
-
-
-@router.post(
-    "/projects/{project_id}/messages",
-    response_model=schemas.ProjectMessageRead,
-)
-def create_project_message(
-    project_id: UUID,
-    payload: schemas.ProjectMessageCreate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """
-    Create a new user message in a project.
-    (Attachments will come from a separate upload flow later.)
-    """
-
-    membership = (
-        db.query(models.ProjectMember)
-        .filter(
-            models.ProjectMember.project_id == project_id,
-            models.ProjectMember.user_id == current_user.id,
-        )
+    
+    # Get the role separately
+    role = (
+        db.query(models.ProjectRole)
+        .filter(models.ProjectRole.id == member.project_role_id)
         .first()
     )
-    if not membership:
-        raise HTTPException(status_code=404, detail="Project not found or not accessible")
-
-    project = db.query(models.Project).filter(models.Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-
-    message = models.Message(
-        project_id=project_id,
-        sender_id=current_user.id,
-        content=payload.content,
-        message_type="user",
-    )
-    db.add(message)
-    db.flush()
-
-    log_action(
-        db=db,
-        user_id=current_user.id,
-        action="MESSAGE_SENT",
-        entity_type="Message",
-        entity_id=message.id,
-        project_id=project_id,
-        metadata={"content_preview": message.content[:120]},
-    )
-
-    db.commit()
-    db.refresh(message)
-
-    sender_name = current_user.full_name or current_user.email
-    return schemas.ProjectMessageRead(
-        id=message.id,
-        project_id=message.project_id,
-        sender_id=message.sender_id,
-        sender_name=sender_name,
-        content=message.content,
-        message_type=message.message_type,
-        created_at=message.created_at,
-        attachments=[],
-    )
-
-
-@router.post(
-    "/projects/{project_id}/messages/read",
-)
-def mark_project_messages_read(
-    project_id: UUID,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    """
-    Mark all messages in a project as read for the current user.
-    """
-
-    membership = (
-        db.query(models.ProjectMember)
-        .filter(
-            models.ProjectMember.project_id == project_id,
-            models.ProjectMember.user_id == current_user.id,
-        )
-        .first()
-    )
-    if not membership:
-        raise HTTPException(status_code=404, detail="Project not found or not accessible")
-
-    existing_reads_subq = (
-        db.query(models.MessageRead.message_id)
-        .filter(models.MessageRead.user_id == current_user.id)
-        .subquery()
-    )
-
-    unread_messages = (
-        db.query(models.Message.id)
-        .filter(
-            models.Message.project_id == project_id,
-            models.Message.sender_id != current_user.id,
-            ~models.Message.id.in_(existing_reads_subq),
-        )
-        .all()
-    )
-
-    now = datetime.utcnow()
-    created_count = 0
-
-    for (message_id,) in unread_messages:
-        read = models.MessageRead(
-            message_id=message_id,
-            user_id=current_user.id,
-            read_at=now,
-        )
-        db.add(read)
-        created_count += 1
-
-    if created_count > 0:
-        log_action(
-            db=db,
-            user_id=current_user.id,
-            action="MESSAGES_MARKED_READ",
-            entity_type="Message",
-            entity_id=str(project_id),
-            project_id=project_id,
-            metadata={"messages_marked": created_count},
-        )
-
-    db.commit()
-
-    return {
-        "project_id": str(project_id),
-        "messages_marked": created_count,
-    }
-
-@router.post("/upload")
-async def upload_project_document(
-    project_id: str,
-    file: UploadFile = File(...),
-    storage: StorageService = Depends(get_storage_service),
-):
-    key = f"projects/{project_id}/docs/{file.filename}"
-
-    url = storage.upload_file(
-        key=key,
-        file_obj=file.file,
-        content_type=file.content_type or "application/octet-stream",
-    )
-
-    # here you'd create the ProjectDocument DB row using `key`, `url`, etc.
-    # ...
-    return {"url": url}
-
-@router.get("/{project_id}/text-notes", response_model=List[schemas.ProjectTextNoteRead])
-def list_project_text_notes(
-    project_id: UUID,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    project = (
-        db.query(models.Project)
-        .filter(models.Project.id == project_id)
-        .first()
-    )
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-
-    notes = (
-        db.query(models.ProjectTextNote)
-        .filter(models.ProjectTextNote.project_id == project_id)
-        .order_by(models.ProjectTextNote.created_at.desc())
-        .all()
-    )
-    return notes
-
-
-@router.post(
-    "/{project_id}/text-notes",
-    response_model=schemas.ProjectTextNoteRead,
-    status_code=201,
-)
-def create_project_text_note(
-    project_id: UUID,
-    payload: schemas.ProjectTextNoteCreate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    project = (
-        db.query(models.Project)
-        .filter(models.Project.id == project_id)
-        .first()
-    )
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-
-    note = models.ProjectTextNote(
-        project_id=project_id,
-        title=payload.title,
-        content=payload.content,
-        created_by_id=current_user.id,
-    )
-    db.add(note)
-    db.commit()
-    db.refresh(note)
-    return note
-
-
-@router.patch(
-    "/{project_id}/text-notes/{note_id}",
-    response_model=schemas.ProjectTextNoteRead,
-)
-def update_project_text_note(
-    project_id: UUID,
-    note_id: UUID,
-    payload: schemas.ProjectTextNoteUpdate,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    note = (
-        db.query(models.ProjectTextNote)
-        .filter(
-            models.ProjectTextNote.id == note_id,
-            models.ProjectTextNote.project_id == project_id,
-        )
-        .first()
-    )
-
-    if not note:
-        raise HTTPException(status_code=404, detail="Note not found")
-
-    if payload.title is not None:
-        note.title = payload.title
-    if payload.content is not None:
-        note.content = payload.content
-
-    db.commit()
-    db.refresh(note)
-    return note
-
-
-@router.delete(
-    "/{project_id}/text-notes/{note_id}",
-    status_code=204,
-)
-def delete_project_text_note(
-    project_id: UUID,
-    note_id: UUID,
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
-):
-    note = (
-        db.query(models.ProjectTextNote)
-        .filter(
-            models.ProjectTextNote.id == note_id,
-            models.ProjectTextNote.project_id == project_id,
-        )
-        .first()
-    )
-
-    if not note:
-        raise HTTPException(status_code=404, detail="Note not found")
-
-    db.delete(note)
-    db.commit()
     
     
+    if not role or role.key not in ["PROJECT_OWNER", "PROJECT_CO_OWNER"]:
+        raise HTTPException(
+            status_code=403, 
+            detail="Only project owners can view completion requests"
+        )
+    
+    # Get all pending completions
+    completions = (
+        db.query(models.ActivityCompletion)
+        .filter(
+            models.ActivityCompletion.project_id == project_id,
+            models.ActivityCompletion.status == "pending"
+        )
+        .order_by(models.ActivityCompletion.created_at.desc())
+        .all()
+    )
+    
+    return completions
+
+@router.post(
+    "/projects/{project_id}/activity-schedules/{schedule_id}/completion/review",
+    status_code=status.HTTP_200_OK,
+)
+def review_completion_by_schedule(
+    project_id: UUID,
+    schedule_id: UUID,
+    payload: schemas.CompletionReviewRequest,  # { "action": "approve" | "decline", "decline_reason"?: "..." }
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    Owner approves or declines a completion request by schedule_id.
+    """
+    # Verify owner/co-owner
+    member = (
+        db.query(models.ProjectMember)
+        .filter(
+            models.ProjectMember.project_id == project_id,
+            models.ProjectMember.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not member:
+        raise HTTPException(status_code=403, detail="Not a member of this project")
+    
+    role = (
+        db.query(models.ProjectRole)
+        .filter(models.ProjectRole.id == member.project_role_id)
+        .first()
+    )
+    
+    key = getattr(role, 'key', None)
+    if not role or key not in ["PROJECT_OWNER", "PROJECT_CO_OWNER"]:
+        raise HTTPException(status_code=403, detail="Only owners can review completions")
+    
+    # Get completion by schedule_id
+    completion = (
+        db.query(models.ActivityCompletion)
+        .filter(
+            models.ActivityCompletion.activity_schedule_id == schedule_id,
+            models.ActivityCompletion.project_id == project_id,
+        )
+        .first()
+    )
+    if not completion:
+        raise HTTPException(status_code=404, detail="Completion request not found")
+    
+    if completion.status != "pending":
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Completion already {completion.status}"
+        )
+    
+    # Get the schedule
+    schedule = (
+        db.query(models.ActivitySchedule)
+        .filter(models.ActivitySchedule.id == schedule_id)
+        .first()
+    )
+    if not schedule:
+        raise HTTPException(status_code=404, detail="Activity schedule not found")
+    
+    if payload.action == "approve":
+        # ✅ APPROVE: Set actual_end_date and mark COMPLETED
+        schedule.actual_end_date = completion.submitted_actual_end_date
+        schedule.status = models.ActivityStatus.COMPLETED
+        
+        completion.status = "approved"
+        completion.reviewed_at = datetime.now(timezone.utc)
+        completion.reviewed_by_user_id = current_user.id
+        
+    elif payload.action == "decline":
+        # ✅ DECLINE: Revert to IN_PROGRESS
+        schedule.status = models.ActivityStatus.IN_PROGRESS
+        
+        completion.status = "declined"
+        completion.decline_reason = payload.decline_reason
+        completion.reviewed_at = datetime.now(timezone.utc)
+        completion.reviewed_by_user_id = current_user.id
+    
+    else:
+        raise HTTPException(status_code=400, detail="Invalid action")
+    
+    db.commit()
+    db.refresh(completion)
+    
+    return completion
+
+@router.post(
+    "/projects/{project_id}/completions/{completion_id}/approve",
+    status_code=status.HTTP_200_OK,
+)
+def approve_completion(
+    project_id: UUID,
+    completion_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    Owner approves a completion request.
+    Sets actual_end_date and marks activity as COMPLETED.
+    """
+    # Verify owner/co-owner
+    member = (
+        db.query(models.ProjectMember)
+        .join(models.ProjectRole)
+        .filter(
+            models.ProjectMember.project_id == project_id,
+            models.ProjectMember.user_id == current_user.id,
+            models.ProjectRole.key.in_(["PROJECT_OWNER", "PROJECT_CO_OWNER"])
+        )
+        .first()
+    )
+    if not member:
+        raise HTTPException(status_code=403, detail="Only owners can approve completions")
+    
+    # Get completion
+    completion = (
+        db.query(models.ActivityCompletion)
+        .filter(
+            models.ActivityCompletion.id == completion_id,
+            models.ActivityCompletion.project_id == project_id,
+        )
+        .first()
+    )
+    if not completion:
+        raise HTTPException(status_code=404, detail="Completion request not found")
+    
+    if completion.status != "pending":
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Completion already {completion.status}"
+        )
+    
+    # Get the schedule
+    schedule = completion.activity_schedule
+    
+    # ✅ APPROVE: Set actual_end_date and mark COMPLETED
+    schedule.actual_end_date = completion.submitted_actual_end_date
+    schedule.status = models.ActivityStatus.COMPLETED
+    
+    completion.status = "approved"
+    completion.reviewed_at = datetime.now(timezone.utc)
+    completion.reviewed_by_id = member.id
+    
+    db.commit()
+    
+    return {"message": "Completion approved", "schedule_id": str(schedule.id)}
+
+
+@router.post(
+    "/projects/{project_id}/completions/{completion_id}/decline",
+    status_code=status.HTTP_200_OK,
+)
+def decline_completion(
+    project_id: UUID,
+    completion_id: UUID,
+    payload: schemas.CompletionDeclineRequest,  # { "reason": "..." }
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    Owner declines a completion request.
+    Returns activity to IN_PROGRESS state.
+    """
+    # Verify owner/co-owner
+    member = (
+        db.query(models.ProjectMember)
+        .join(models.ProjectRole)
+        .filter(
+            models.ProjectMember.project_id == project_id,
+            models.ProjectMember.user_id == current_user.id,
+            models.ProjectRole.key.in_(["PROJECT_OWNER", "PROJECT_CO_OWNER"])
+        )
+        .first()
+    )
+    if not member:
+        raise HTTPException(status_code=403, detail="Only owners can decline completions")
+    
+    # Get completion
+    completion = (
+        db.query(models.ActivityCompletion)
+        .filter(
+            models.ActivityCompletion.id == completion_id,
+            models.ActivityCompletion.project_id == project_id,
+        )
+        .first()
+    )
+    if not completion:
+        raise HTTPException(status_code=404, detail="Completion request not found")
+    
+    if completion.status != "pending":
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Completion already {completion.status}"
+        )
+    
+    # Get the schedule
+    schedule = completion.activity_schedule
+    
+    # ✅ DECLINE: Revert to IN_PROGRESS, don't set actual_end_date
+    schedule.status = models.ActivityStatus.IN_PROGRESS
+    
+    completion.status = "declined"
+    completion.decline_reason = payload.reason
+    completion.reviewed_at = datetime.now(timezone.utc)
+    completion.reviewed_by_id = member.id
+    
+    db.commit()
+    
+    return {"message": "Completion declined", "schedule_id": str(schedule.id)}
