@@ -384,10 +384,10 @@ def material_cost_node(state: ChatState) -> ChatState:
       - PROJECT_MANAGER and ESTIMATOR roles get full cost breakdown
       - Others are told that detailed cost visibility is restricted
     """
-    role_key = state.get("roleKey")
+    key = state.get("roleKey")
 
     allowed_roles_for_cost = {"PROJECT_MANAGER", "ESTIMATOR"}
-    if role_key not in allowed_roles_for_cost:
+    if key not in allowed_roles_for_cost:
         reply = (
             "I can help you with quantities and measurements, but detailed "
             "material cost estimates are restricted to the Project Manager "
@@ -397,7 +397,7 @@ def material_cost_node(state: ChatState) -> ChatState:
             "messages": state["messages"] + [f"ASSISTANT: {reply}"],
             "projectId": state.get("projectId"),
             "userId": state.get("userId"),
-            "roleKey": role_key,
+            "roleKey": key,
             "intent": "ANALYSIS",
         }
 
@@ -478,7 +478,7 @@ def material_cost_node(state: ChatState) -> ChatState:
         "messages": new_messages,
         "projectId": state.get("projectId"),
         "userId": state.get("userId"),
-        "roleKey": role_key,
+        "roleKey": key,
         "intent": "ANALYSIS",
     }
 
@@ -827,7 +827,7 @@ def project_info_node(state: ChatState) -> ChatState:
     Behavior varies by role.
     """
     project_id_str = state.get("projectId")
-    role_key = state.get("roleKey")
+    key = state.get("roleKey")
 
     if not project_id_str:
         reply = (
@@ -838,7 +838,7 @@ def project_info_node(state: ChatState) -> ChatState:
             "messages": state["messages"] + [f"ASSISTANT: {reply}"],
             "projectId": project_id_str,
             "userId": state.get("userId"),
-            "roleKey": role_key,
+            "roleKey": key,
             "intent": "PROJECT_INFO",
         }
 
@@ -853,7 +853,7 @@ def project_info_node(state: ChatState) -> ChatState:
             "messages": state["messages"] + [f"ASSISTANT: {reply}"],
             "projectId": project_id_str,
             "userId": state.get("userId"),
-            "roleKey": role_key,
+            "roleKey": key,
             "intent": "PROJECT_INFO",
         }
 
@@ -869,7 +869,7 @@ def project_info_node(state: ChatState) -> ChatState:
                 "messages": state["messages"] + [f"ASSISTANT: {reply}"],
                 "projectId": project_id_str,
                 "userId": state.get("userId"),
-                "roleKey": role_key,
+                "roleKey": key,
                 "intent": "PROJECT_INFO",
             }
 
@@ -881,13 +881,13 @@ def project_info_node(state: ChatState) -> ChatState:
         )
 
         privileged_roles = {"PROJECT_MANAGER"}
-        can_view_full_team = role_key in privileged_roles
+        can_view_full_team = key in privileged_roles
 
         if can_view_full_team:
             member_lines = []
             for pm in project_members:
-                role_name = pm.project_role.name if getattr(pm, "project_role", None) else "No role assigned"
-                member_lines.append(f"- {role_name} (user id: {pm.user_id})")
+                name = pm.project_role.name if getattr(pm, "project_role", None) else "No role assigned"
+                member_lines.append(f"- {name} (user id: {pm.user_id})")
 
             member_block = "\n".join(member_lines) if member_lines else "No members found."
 
@@ -914,7 +914,7 @@ def project_info_node(state: ChatState) -> ChatState:
         "messages": state["messages"] + [f"ASSISTANT: {reply}"],
         "projectId": project_id_str,
         "userId": state.get("userId"),
-        "roleKey": role_key,
+        "roleKey": key,
         "intent": "PROJECT_INFO",
     }
 
@@ -1110,7 +1110,7 @@ def document_search_node(state: ChatState) -> ChatState:
     RAG-lite node: search project documents and answer using their content.
     """
     project_id_str = state.get("projectId")
-    role_key = state.get("roleKey")
+    key = state.get("roleKey")
     user_id = state.get("userId")
 
     last = state["messages"][-1]
@@ -1128,7 +1128,7 @@ def document_search_node(state: ChatState) -> ChatState:
             "messages": state["messages"] + [f"ASSISTANT: {reply}"],
             "projectId": project_id_str,
             "userId": user_id,
-            "roleKey": role_key,
+            "roleKey": key,
             "intent": "DOC_SEARCH",
         }
 
@@ -1143,7 +1143,7 @@ def document_search_node(state: ChatState) -> ChatState:
             "messages": state["messages"] + [f"ASSISTANT: {reply}"],
             "projectId": project_id_str,
             "userId": user_id,
-            "roleKey": role_key,
+            "roleKey": key,
             "intent": "DOC_SEARCH",
         }
 
@@ -1171,7 +1171,7 @@ def document_search_node(state: ChatState) -> ChatState:
                 "messages": state["messages"] + [f"ASSISTANT: {reply}"],
                 "projectId": project_id_str,
                 "userId": user_id,
-                "roleKey": role_key,
+                "roleKey": key,
                 "intent": "DOC_SEARCH",
             }
 
@@ -1201,7 +1201,7 @@ def document_search_node(state: ChatState) -> ChatState:
             "messages": state["messages"] + [f"ASSISTANT: {ai_reply}"],
             "projectId": project_id_str,
             "userId": user_id,
-            "roleKey": role_key,
+            "roleKey": key,
             "intent": "DOC_SEARCH",
         }
 

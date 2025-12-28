@@ -212,8 +212,8 @@ def attach_user_to_project_if_needed(
         project_role_id=project_role.id,
     )
 
-    if hasattr(member, "role_name"):
-        member.role_name = "Team Member"
+    if hasattr(member, "name"):
+        member.name = "Team Member"
 
     # If contractor invited to a specific activity, link it if column exists
     if payload.join_mode == "contractor" and payload.activity_id:

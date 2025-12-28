@@ -57,11 +57,16 @@ def hash_password(password: str) -> str:
     # Passlib accepts a str; we already validated length in bytes.
     return pwd_context.hash(password)
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """
-    Verify a plain-text password against a stored hash.
-    """
-    return pwd_context.verify(plain_password, hashed_password)
+def verify_password(plain_password: str, hashed_password: Optional[str]) -> bool:
+
+    if hashed_password is None:
+        return False
+    
+    try:
+        return pwd_context.verify(plain_password, hashed_password)
+    except Exception as e:
+        print(f"[verify_password] Error: {e}")
+        return False
 
 def create_access_token(
     data: Dict[str, Any],
