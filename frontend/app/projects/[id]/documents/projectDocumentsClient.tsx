@@ -1,8 +1,8 @@
-// frontend/app/projects/[id]/documents/ProjectDocumentsClient.tsx
+// frontend/app/projects/[id]/documents/projectDocumentsClient.tsx
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import {
     fetchProjectFileDocuments,
@@ -11,20 +11,18 @@ import {
     type ProjectDocument,
 } from "@/app/lib/apiClient";
 
-interface ProjectDocumentsClientProps {
-    projectId: string;
-}
-
-export default function ProjectDocumentsClient({
-    projectId,
-}: ProjectDocumentsClientProps) {
+export default function ProjectDocumentsClient() {
     const router = useRouter();
+    const params = useParams<{ id: string }>();
+    const projectId = params?.id;
+
     const [files, setFiles] = useState<ProjectDocument[]>([]);
     const [fileToUpload, setFileToUpload] = useState<File | null>(null);
     const [fileIsRagEnabled, setFileIsRagEnabled] = useState(true);
     const [loading, setLoading] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
 
     // ---------- HELPERS ----------
     function formatSize(bytes?: number | null): string {

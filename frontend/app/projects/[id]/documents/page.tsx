@@ -2,16 +2,13 @@
 
 import ProjectDocumentsClient from "./projectDocumentsClient";
 
-type PageProps = {
-    // Next 15 can provide params as a Promise in server routes
-    params: Promise<{ id: string }>;
-};
+export const dynamicParams = false;
 
-export default async function ProjectDocumentsPage({
-    params,
-}: {
-    params: Promise<{ id: string }>;
-}) {
-    const { id } = await params;
-    return <ProjectDocumentsClient projectId={id} />;
+export function generateStaticParams() {
+    // Demo/static build: generate zero project document pages
+    return [];
+}
+
+export default function ProjectDocumentsPage() {
+    return <ProjectDocumentsClient />;
 }
