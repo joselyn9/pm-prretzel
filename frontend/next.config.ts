@@ -1,12 +1,13 @@
 import type { NextConfig } from "next";
-
-const repo = "project-pretzel";
+import path from "path";
 
 const nextConfig: NextConfig = {
-  output: "export",
-  trailingSlash: true,
-  basePath: `/${repo}`,
-  assetPrefix: `/${repo}/`,
+  // Remove output: "export" and related static settings
+  // Remove basePath and assetPrefix (not needed on Vercel/Netlify)
+
+  turbopack: {
+    root: path.join(__dirname),
+  },
 
   images: {
     unoptimized: true,
