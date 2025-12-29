@@ -1,13 +1,8 @@
 import type { NextConfig } from "next";
-import path from "path";
 
 const nextConfig: NextConfig = {
-  // Remove output: "export" and related static settings
-  // Remove basePath and assetPrefix (not needed on Vercel/Netlify)
-
-  turbopack: {
-    root: path.join(__dirname),
-  },
+  // Remove output: "export" - we'll deploy as regular Next.js
+  trailingSlash: true,
 
   images: {
     unoptimized: true,

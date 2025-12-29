@@ -1,14 +1,9 @@
-// frontend/app/invite/[token]/page.tsx
-import InviteClient from "./invite-client";
-
-export const dynamicParams = false;
-export const dynamic = "force-static";
-export const revalidate = false;
+﻿import InviteClient from "./invite-client";
 
 export function generateStaticParams() {
-    return [];
+  return [];
 }
 
 export default function InvitePage() {
-    return <InviteClient />;
+  return <InviteClient />;
 }

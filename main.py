@@ -1,7 +1,10 @@
 # app/main.py
 import os
+from pathlib import Path
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from dotenv import load_dotenv
 from fastapi.routing import APIRoute
 
@@ -37,7 +40,7 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 print("Pretzel GOOGLE_CLIENT_ID:", GOOGLE_CLIENT_ID)
 
 # -------------------------------------------------------------------
-# CORS (frontend -> backend in dev)
+# CORS (Allow frontend in development, not needed in production monolith)
 # -------------------------------------------------------------------
 app.add_middleware(
     CORSMiddleware,
@@ -96,8 +99,8 @@ app.include_router(global_assistant_router, prefix="/assistant")
 # -------------------------------------------------------------------
 # BASIC HEALTHCHECK
 # -------------------------------------------------------------------
-@app.get("/")
-def root():
+@app.get("/api/health")
+def health():
     return {"status": "ok", "message": "Project Pretzel API running"}
 
 @app.get("/__routes")
@@ -111,3 +114,59 @@ def list_routes():
                 "name": r.name,
             })
     return sorted(out, key=lambda x: x["path"])
+
+# -------------------------------------------------------------------
+# SERVE FRONTEND (NEXT.JS STATIC BUILD)
+# -------------------------------------------------------------------
+
+# Path to frontend build
+frontend_build = Path(__file__).parent.parent / "frontend" / "out"
+
+if frontend_build.exists():
+    print(f"✓ Serving frontend from {frontend_build}")
+    
+    # Mount static assets (CSS, JS, images)
+    app.mount("/_next", StaticFiles(directory=str(frontend_build / "_next")), name="nextjs-static")
+    
+    # Catch-all route for Next.js pages (must be last)
+    @app.get("/{full_path:path}")
+    async def serve_frontend(full_path: str):
+        """
+        Serve Next.js static pages.
+        Falls back to index.html for client-side routing.
+        """
+        # Try to serve the exact file
+        file_path = frontend_build / full_path
+        
+        # If it's a file, serve it
+        if file_path.is_file():
+            return FileResponse(file_path)
+        
+        # Try with .html extension (Next.js static export)
+        html_path = frontend_build / f"{full_path}.html"
+        if html_path.is_file():
+            return FileResponse(html_path)
+        
+        # Try index.html in that directory
+        index_path = frontend_build / full_path / "index.html"
+        if index_path.is_file():
+            return FileResponse(index_path)
+        
+        # Fallback to root index.html for client-side routing
+        root_index = frontend_build / "index.html"
+        if root_index.exists():
+            return FileResponse(root_index)
+        
+        raise HTTPException(status_code=404, detail="Page not found")
+else:
+    print(f"⚠ Frontend build not found at {frontend_build}")
+    print("  Run 'cd frontend && npm run build' to create the build")
+    
+    # Serve a simple message at root
+    @app.get("/")
+    def root_no_frontend():
+        return {
+            "status": "ok",
+            "message": "Project Pretzel API running (frontend not built)",
+            "api_docs": "/docs"
+        }
