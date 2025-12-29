@@ -34,7 +34,17 @@ jobs:
         working-directory: frontend
       
       - name: Build (Next export)
-        run: npm run build
+        run: |
+          echo "Starting build..."
+          npm run build
+          echo "Build complete, checking output..."
+          if [ ! -d "out" ]; then
+            echo "ERROR: out directory not created!"
+            ls -la
+            exit 1
+          fi
+          echo "Success! out directory exists"
+          ls -la out
         working-directory: frontend
       
       - name: Verify build output
