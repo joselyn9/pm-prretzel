@@ -17,9 +17,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     
     steps:
       - name: Checkout
@@ -34,14 +31,19 @@ jobs:
       
       - name: Install
         run: npm ci
+        working-directory: frontend
       
       - name: Build (Next export)
         run: npm run build
+        working-directory: frontend
+      
+      - name: Verify build output
+        run: ls -la frontend/out
       
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: out   # Changed from "frontend/out" to just "out"
+          path: ./frontend/out
 
   deploy:
     needs: build
