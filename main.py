@@ -44,12 +44,16 @@ print("Pretzel GOOGLE_CLIENT_ID:", GOOGLE_CLIENT_ID)
 # -------------------------------------------------------------------
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "https://project-pretzel.vercel.app",  # ← Add this
+        "https://project-pretzel-*.vercel.app",  # ← Add this (for preview deployments)
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
 # -------------------------------------------------------------------
 # ROUTER WIRING
 # -------------------------------------------------------------------
