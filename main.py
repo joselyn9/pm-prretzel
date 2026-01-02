@@ -50,6 +50,8 @@ app.add_middleware(
         "https://project-pretzel.vercel.app",  
         "https://project-pretzel-*.vercel.app",
         "https://project-pretzel-bdjqm8bsg-chris-harleys-projects.vercel.app",
+        "https://project-pretzel-elfsqupjx-chris-harleys-projects.vercel.app",
+        "https://project-pretzel-qpc5t8w7z-chris-harleys-projects.vercel.app",
         "https://*.vercel.app",  
     ],
     allow_credentials=True,
