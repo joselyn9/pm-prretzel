@@ -9,7 +9,7 @@ from app.schemas import (
     MyEventCreate,
     MyEventRead,
     CalendarEventRead,
-    MyEventUpdate,   # <- add this schema
+    MyEventUpdate,   
 )
 from app.services.calendar_service import (
     list_my_events,
