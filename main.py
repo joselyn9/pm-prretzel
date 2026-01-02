@@ -49,6 +49,7 @@ app.add_middleware(
         "http://127.0.0.1:3000",
         "https://project-pretzel.vercel.app",  
         "https://project-pretzel-*.vercel.app",
+        "https://project-pretzel-bdjqm8bsg-chris-harleys-projects.vercel.app",
         "https://*.vercel.app",  
     ],
     allow_credentials=True,
