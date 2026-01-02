@@ -745,7 +745,6 @@ class ProjectBudgetRead(BaseModel):
 # ============= Budget Item Schemas =============
 
 class BudgetItemCreate(BaseModel):
-    # Optional fields for comprehensive template
     phase: Optional[str] = None
     category: Optional[str] = None
     cost_code: Optional[str] = None
