@@ -1,11 +1,11 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import "./globals.css";
 import React from "react";
-import NavShell from "@/components/nav-shell";
+import AuthWrapper from "@/components/auth-wrapper";
 
 export const metadata: Metadata = {
-  title: "Construction Workspace",
-  description: "Projects, estimates, and communication for construction teams.",
+  title: "Project Pretzel",
+  description: "Construction project management",
 };
 
 export default function RootLayout({
@@ -14,9 +14,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen antialiased">
-        <NavShell>{children}</NavShell>
+    <html lang="en">
+      <body>
+        <AuthWrapper>{children}</AuthWrapper>
       </body>
     </html>
   );

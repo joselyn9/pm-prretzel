@@ -533,7 +533,6 @@ export interface ProjectMessage {
 /*                            TOKEN / AUTH HELPERS                            */
 /* -------------------------------------------------------------------------- */
 
-// Keep this consistent everywhere
 const TOKEN_KEY = "pretzel_access_token";
 
 export function saveToken(token: string) {
@@ -678,13 +677,12 @@ export async function googleLogin(idToken: string): Promise<TokenResponse> {
             const data = await res.json();
             if ((data as any)?.detail) msg = (data as any).detail;
         } catch {
-            // ignore
         }
         throw new Error(msg);
     }
 
     const data: TokenResponse = await res.json();
-    // 🔐 Save the JWT so /api/auth/me & others can use it
+    // Save the JWT so /api/auth/me & others can use it
     saveToken(data.access_token);
     return data;
 }
@@ -1146,6 +1144,17 @@ export async function sendProjectMessage(
 /* -------------------------------------------------------------------------- */
 /*                                 CALENDAR API                               */
 /* -------------------------------------------------------------------------- */
+export type UpdateCalendarEventPayload = Partial<{
+    title: string;
+    start: string; // ISO string
+    end: string | null; // ISO string or null
+    project_id: string | null;
+    location: string | null;
+    description: string | null;
+    is_all_day: boolean;
+    event_type: "GENERAL" | "MEETING" | "INSPECTION";
+    color: string | null;
+}>;
 
 export interface CalendarEvent {
     id: string;
@@ -1157,6 +1166,9 @@ export interface CalendarEvent {
     projectName?: string | null;
     location?: string | null;
     description?: string | null;
+    eventType?: string | null;
+    is_all_day?: boolean | null;
+    color?: string | null;
 }
 
 // 🔐 Payload we send to FastAPI (must match MyEventCreate)
@@ -1167,6 +1179,9 @@ export interface CreateCalendarEventPayload {
     project_id?: string | null;
     location?: string | null;
     description?: string | null;
+    event_type?: "GENERAL" | "MEETING" | "INSPECTION";
+    is_all_day?: boolean | null;
+    color?: string | null;
 }
 
 // Raw DTO from the backend (MyEventRead)
@@ -1180,6 +1195,9 @@ interface MyEventDTO {
     location?: string | null;
     description?: string | null;
     source?: string | null;
+    event_type?: "GENERAL" | "MEETING" | "INSPECTION";
+    is_all_day?: boolean | null;
+    color?: string | null;
 }
 
 // GET /api/calendar/events
@@ -1196,6 +1214,9 @@ export async function fetchCalendarEvents(): Promise<CalendarEvent[]> {
         projectName: e.project_name ?? null,
         location: e.location ?? null,
         description: e.description ?? null,
+        eventType: e.event_type ?? null,
+        is_all_day: e.is_all_day ?? null,
+        color: e.color ?? null,
     }));
 }
 
@@ -1240,9 +1261,52 @@ export async function createMyEvent(
         projectName: e.project_name ?? null,
         location: e.location ?? null,
         description: e.description ?? null,
+        eventType: e.event_type ?? null,
+        is_all_day: e.is_all_day ?? null,
     };
 }
 
+export async function updateMyEvent(
+    eventId: string,
+    payload: UpdateCalendarEventPayload
+): Promise<CalendarEvent> {
+    if (!eventId) throw new Error("Missing eventId.");
+
+    const e = await apiFetch<MyEventDTO>(`/api/calendar/events/${eventId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+    });
+
+    return {
+        id: e.id,
+        title: e.title,
+        start: e.start,
+        end: e.end ?? null,
+        source: e.source ?? "my",
+        projectId: e.project_id ?? null,
+        projectName: e.project_name ?? null,
+        location: e.location ?? null,
+        description: e.description ?? null,
+        eventType: e.event_type ?? null,
+        is_all_day: e.is_all_day ?? null,
+        color: e.color ?? null,
+    };
+}
+
+export async function deleteMyEvent(eventId: string) {
+    if (!eventId) throw new Error("Missing eventId.");
+
+    // Some fetch wrappers expect JSON always; this endpoint returns 204 No Content
+    await apiFetch(`/api/calendar/events/${eventId}`, {
+        method: "DELETE",
+    });
+
+    return true;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                           PROJECT MEMBER ROLES                             */
+/* -------------------------------------------------------------------------- */
 export type ProjectRoleKey =
     | "PROJECT_OWNER"
     | "PROJECT_CO_OWNER"
