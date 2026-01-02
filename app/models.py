@@ -240,10 +240,6 @@ class ProjectRole(Base):
 
 
 class RolePermission(Base):
-    """
-    Many-to-many link between project Role and Permission.
-    If `allowed` is true, project role has that permission.
-    """
 
     __tablename__ = "role_permissions"
     __table_args__ = (
@@ -478,7 +474,6 @@ class ProjectTextNote(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     created_by_id = Column(PGUUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
-    # Keep relationships simple to avoid back_populates issues
     project = relationship("Project")
     created_by = relationship("User")
 
@@ -511,8 +506,8 @@ class Activity(Base):
         PGUUID(as_uuid=True),
         primary_key=True,
         nullable=False,
-        default=uuid.uuid4,                  # Python-side default
-        server_default=text("gen_random_uuid()"),  # DB-side default (see SQL below)
+        default=uuid.uuid4,                 
+        server_default=text("gen_random_uuid()"),  
     )
 
     name = Column(String(255), nullable=False)
@@ -551,10 +546,10 @@ class ActivityMemberAssignment(Base):
     created_at = Column(DateTime(timezone=True), server_default=text("now()"), nullable=False)
 
     __table_args__ = (
-        UniqueConstraint("activity_id", "project_member_id", name="uq_activity_member_assignment"),
-        Index("ix_activity_assignments_activity_id", "activity_id"),
-        Index("ix_activity_assignments_project_id", "project_id"),
-        Index("ix_activity_assignments_project_member_id", "project_member_id"),
+        UniqueConstraint("activity_id", "project_member_id", name="uq_activities_member_assignment"),
+        Index("ix_activities_assignments_activity_id", "activity_id"),
+        Index("ix_activities_assignments_project_id", "project_id"),
+        Index("ix_activities_assignments_project_member_id", "project_member_id"),
     )    
 
 class ActivityAssignment(Base):
@@ -671,7 +666,6 @@ class ProjectAttendance(Base):
     notes = Column(Text, nullable=True)
 
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
-
 
 
 class AuditLog(Base):
@@ -804,20 +798,8 @@ class MyEvent(Base):
     __tablename__ = "my_events"
 
     id = Column(PGUUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-
-    user_id = Column(
-        PGUUID(as_uuid=True),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-
-    project_id = Column(
-        PGUUID(as_uuid=True),
-        ForeignKey("projects.id", ondelete="SET NULL"),
-        nullable=True,
-        index=True,
-    )
+    user_id = Column(PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(PGUUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
 
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
@@ -827,20 +809,16 @@ class MyEvent(Base):
 
     location = Column(String(255), nullable=True)
 
-    created_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=text("CURRENT_TIMESTAMP"),
-    )
-    updated_at = Column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=text("CURRENT_TIMESTAMP"),
-        onupdate=text("CURRENT_TIMESTAMP"),
-    )
+    event_type = Column(String(50), nullable=False, server_default=text("'GENERAL'"))
+    is_all_day = Column(Boolean, nullable=False, server_default=text("false"))
+    color = Column(String(20), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"), onupdate=text("CURRENT_TIMESTAMP"))
 
     user = relationship("User", back_populates="my_events")
     project = relationship("Project", back_populates="my_events")
+
 
 
 class ActivityCompletion(Base):

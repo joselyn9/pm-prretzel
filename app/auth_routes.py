@@ -136,7 +136,6 @@ def google_login(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
         db.refresh(user)
 
     # Existing user: update avatar/name if missing or changed (non-destructive)
-    # This keeps profile pictures fresh if user updates Google photo.
     updated = False
     if hasattr(user, "avatar_url") and avatar_url and getattr(user, "avatar_url", None) != avatar_url:
         user.avatar_url = avatar_url

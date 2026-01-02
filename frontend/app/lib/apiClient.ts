@@ -59,7 +59,7 @@ export interface MeResponse {
 /*                         DASHBOARD / PROJECT SUMMARY                        */
 /* -------------------------------------------------------------------------- */
 
-// 🔹 Summary of today’s activities for the project card
+//  Summary of today’s activities for the project card
 export interface ProjectActivityTodaySummary {
     id: string;
     title: string;
@@ -67,7 +67,7 @@ export interface ProjectActivityTodaySummary {
     member_on_site?: boolean;
 }
 
-// 🔹 Project summary for dashboard / project cards
+//  Project summary for dashboard / project cards
 export type ProjectSummary = {
     project_id: string;
     project_name: string;
