@@ -53,6 +53,7 @@ app.add_middleware(
         "https://project-pretzel-git-3ui-chris-harleys-projects.vercel.app", 
         "https://project-pretzel-1re99bs14-chris-harleys-projects.vercel.app",
     ],
+    allow_origin_regex=r"^https://project-pretzel-.*\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
