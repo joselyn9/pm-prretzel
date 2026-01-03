@@ -301,17 +301,17 @@ def register_user(
                 detail="A user with this email or phone already exists.",
             )
 
-        # 🚧 TEMP: DO NOT CALL hash_password HERE
-        # Just store a placeholder so we can prove bcrypt isn't involved.
+        hashed_pw = hash_password(password)
+
         user = models.User(
             email=payload.email,
             phone_number=payload.phone_number,
             full_name=payload.full_name,
             company_name=payload.company_name,
             preferred_language=payload.preferred_language or "en",
-            password_hash="TEMP_NO_HASH",
+            password_hash=hashed_pw,  # ✅ Use the hashed password!
             is_active=True,
-        )
+            )
 
         if hasattr(user, "created_at"):
             user.created_at = datetime.now(timezone.utc)
