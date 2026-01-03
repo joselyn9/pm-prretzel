@@ -4,7 +4,9 @@ import { start } from "repl";
 
 //const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
 const API_BASE_URL = "https://project-pretzel-production.up.railway.app";
-
+if (!API_BASE_URL) {
+    throw new Error("NEXT_PUBLIC_API_BASE_URL environment variable is not set!");
+}
 /* -------------------------------------------------------------------------- */
 /*                                  AUTH TYPES                                */
 /* -------------------------------------------------------------------------- */
