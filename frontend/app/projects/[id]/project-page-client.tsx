@@ -47,8 +47,7 @@ import {
 } from "@/app/lib/apiClient";
 
 
-const API_BASE_URL =
-    process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://project-pretzel-production.up.railway.app";
 
 type ViewState = "loading" | "unauthenticated" | "error" | "ready";
 

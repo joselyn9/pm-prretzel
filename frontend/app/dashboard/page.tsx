@@ -297,7 +297,7 @@ export default function DashboardPage() {
         async function loadUser() {
             try {
                 const apiBase =
-                    process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+                    process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://project-pretzel-production.up.railway.app";
                 const token = getToken();
                 if (!token) return;
 
@@ -423,7 +423,7 @@ export default function DashboardPage() {
         async function loadActivity() {
             try {
                 const apiBase =
-                    process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+                    process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://project-pretzel-production.up.railway.app";
 
                 const res = await fetch(`${apiBase}/api/activity/recent`, {
                     headers: { Authorization: `Bearer ${token}` },

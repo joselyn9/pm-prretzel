@@ -20,7 +20,7 @@ type ApiChatBody = {
 };
 
 const API_BASE =
-    process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+    process.env.NEXT_PUBLIC_API_BASE_URL || "https://project-pretzel-production.up.railway.app";
 
 function formatTime(d: Date) {
     return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -385,3 +385,4 @@ export default function GlobalAssistantPage() {
         </div>
     );
 }
+
