@@ -92,7 +92,7 @@ export default function GlobalAssistantPage() {
                 projectId: null, // global assistant
             };
 
-            const res = await fetch(`${API_BASE}/assistant/chat`, {
+            const res = await fetch(`${API_BASE_URL}/assistant/chat`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -154,7 +154,7 @@ export default function GlobalAssistantPage() {
         setError(null);
 
         try {
-            const res = await fetch(`${API_BASE}/assistant/translate`, {
+            const res = await fetch(`${API_BASE_URL}/assistant/translate`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
