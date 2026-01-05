@@ -300,121 +300,130 @@ def create_project(
     Create a Project from the new-project intake JSON.
     The creator is automatically added as PROJECT_OWNER for this project.
     """
+    try:
+        address = payload.get("address") or {}
 
-    address = payload.get("address") or {}
+        address_line1 = address.get("line1") or address.get("address1") or payload.get("address_line1")
+        address_line2 = address.get("line2") or address.get("address2") or payload.get("address_line2")
 
-    address_line1 = address.get("line1") or address.get("address1") or payload.get("address_line1")
-    address_line2 = address.get("line2") or address.get("address2") or payload.get("address_line2")
-
-    city = address.get("city") or payload.get("city")
-    state = address.get("state") or payload.get("state")
-    postal_code = (
-        address.get("postal_code")
-        or address.get("zip")
-        or address.get("zip_code")
-        or payload.get("postal_code")
-    )
-
-    project_type = payload.get("project_type")
-
-    raw_end_date = payload.get("end_date")
-    end_date: Optional[date] = None
-    if raw_end_date:
-        try:
-            end_date = _to_date(raw_end_date)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
-
-    name = (
-        payload.get("project_name_final")
-        or payload.get("project_name")
-        or payload.get("name")
-        or address_line1
-        or "Untitled project"
-    )
-    
-    name = capitalize_project_name(name)
-    
-    description = (
-        payload.get("description")
-        or payload.get("summary")
-        or payload.get("project_summary")
-        or ""
-    )
-
-    default_status_key = "ON_TRACK"
-    status_row = None
-    if hasattr(models, "ProjectStatus"):
-        status_row = (
-            db.query(models.ProjectStatus)
-            .filter(models.ProjectStatus.key == default_status_key)
-            .first()
+        city = address.get("city") or payload.get("city")
+        state = address.get("state") or payload.get("state")
+        postal_code = (
+            address.get("postal_code")
+            or address.get("zip")
+            or address.get("zip_code")
+            or payload.get("postal_code")
         )
 
-    project = models.Project(
-        name=name,
-        description=description,
-        address_line1=address_line1,
-        address_line2=address_line2,
-        city=city,
-        state=state,
-        postal_code=postal_code,
-        project_type=project_type,
-        end_date=end_date,
-        created_by_id=current_user.id,
-        status=default_status_key,
-        status_id=status_row.id if status_row else None,
-    )
-    db.add(project)
-    db.flush()
+        project_type = payload.get("project_type")
 
-    owner_project_role = get_project_role_by_key(db, "PROJECT_OWNER")
+        raw_end_date = payload.get("end_date")
+        end_date: Optional[date] = None
+        if raw_end_date:
+            try:
+                end_date = _to_date(raw_end_date)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
 
-    member = models.ProjectMember(
-        project_id=project.id,
-        user_id=current_user.id,
-        project_role_id=owner_project_role.id,
-    )
-    if hasattr(member, "name"):
-        member.name = "Project Owner"
+        name = (
+            payload.get("project_name_final")
+            or payload.get("project_name")
+            or payload.get("name")
+            or address_line1
+            or "Untitled project"
+        )
+        
+        name = capitalize_project_name(name)
+        
+        description = (
+            payload.get("description")
+            or payload.get("summary")
+            or payload.get("project_summary")
+            or ""
+        )
 
-    db.add(member)
+        default_status_key = "ON_TRACK"
+        status_row = None
+        if hasattr(models, "ProjectStatus"):
+            status_row = (
+                db.query(models.ProjectStatus)
+                .filter(models.ProjectStatus.key == default_status_key)
+                .first()
+            )
 
-    log_action(
-        db=db,
-        user_id=current_user.id,
-        action="PROJECT_CREATED",
-        entity_type="Project",
-        entity_id=project.id,
-        project_id=project.id,
-        metadata={
+        project = models.Project(
+            name=name,
+            description=description,
+            address_line1=address_line1,
+            address_line2=address_line2,
+            city=city,
+            state=state,
+            postal_code=postal_code,
+            project_type=project_type,
+            end_date=end_date,
+            created_by_id=current_user.id,
+            status=default_status_key,
+            status_id=status_row.id if status_row else None,
+        )
+        db.add(project)
+        db.flush()
+
+        owner_project_role = get_project_role_by_key(db, "PROJECT_OWNER")
+
+        member = models.ProjectMember(
+            project_id=project.id,
+            user_id=current_user.id,
+            project_role_id=owner_project_role.id,
+        )
+        if hasattr(member, "name"):
+            member.name = "Project Owner"
+
+        db.add(member)
+
+        log_action(
+            db=db,
+            user_id=current_user.id,
+            action="PROJECT_CREATED",
+            entity_type="Project",
+            entity_id=project.id,
+            project_id=project.id,
+            metadata={
+                "name": project.name,
+                "city": project.city,
+                "state": project.state,
+                "postal_code": project.postal_code,
+                "project_type": project.project_type,
+                "end_date": project.end_date.isoformat() if project.end_date else None,
+            },
+        )
+        
+        db.commit()
+        db.refresh(project)
+
+        return {
+            "id": str(project.id),
+            "project_id": str(project.id),
             "name": project.name,
+            "description": project.description,
+            "status": project.status,
+            "address_line1": project.address_line1,
+            "address_line2": project.address_line2,
             "city": project.city,
             "state": project.state,
             "postal_code": project.postal_code,
             "project_type": project.project_type,
             "end_date": project.end_date.isoformat() if project.end_date else None,
-        },
-    )
-
-    db.commit()
-    db.refresh(project)
-
-    return {
-        "id": str(project.id),
-        "project_id": str(project.id),
-        "name": project.name,
-        "description": project.description,
-        "status": project.status,
-        "address_line1": project.address_line1,
-        "address_line2": project.address_line2,
-        "city": project.city,
-        "state": project.state,
-        "postal_code": project.postal_code,
-        "project_type": project.project_type,
-        "end_date": project.end_date.isoformat() if project.end_date else None,
-    }
-
+        }
+    
+    except Exception as e:
+        print(f"❌ CREATE PROJECT ERROR: {e}")
+        import traceback
+        traceback.print_exc()
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to create project: {str(e)}"
+        )
 
 @router.get("/projects/my", response_model=List[schemas.ProjectWithRoleSummary])
 def list_my_projects(
