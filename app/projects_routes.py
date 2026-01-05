@@ -1278,12 +1278,14 @@ def submit_activity_completion(
     
     # ✅ UPDATE ACTIVITY STATUS TO PENDING_COMPLETION
     schedule.status = models.ActivityStatus.PENDING_COMPLETION
-    
+
     db.add(completion)
     db.add(schedule)
     db.commit()
+
     db.refresh(completion)
-    
+    db.refresh(schedule)  
+
     return completion
 
 @router.get(

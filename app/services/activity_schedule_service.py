@@ -77,7 +77,7 @@ def set_actual_start_date(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
 
-    progress = compute_project_progress_percent(db, project_id)
+    progress = compute_project_progress_percent(project_id, db)
     if hasattr(project, "progress_percent"):
         project.progress_percent = progress
 
