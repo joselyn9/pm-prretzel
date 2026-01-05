@@ -1,10 +1,11 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { fetchMyProjects, ProjectSummary, } from "@/app/lib/apiClient";
+import { fetchMyProjects, getCurrentUser, type ProjectSummary } from "@/app/lib/apiClient";
 import { ProjectWeatherBadge } from "@/components/project-weather-badge";
 import { ProjectRoleBadge } from "@/components/project-role-badge";
+import OnboardingDialog from "@/components/onboarding-dialog";
 
 type StatusChip = {
     label: string;
@@ -98,7 +99,22 @@ export default function ProjectsPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [search, setSearch] = useState("");
+    const [user, setUser] = useState<any | null>(null);
 
+    // Load user
+    useEffect(() => {
+        async function loadUser() {
+            try {
+                const currentUser = await getCurrentUser();
+                setUser(currentUser);
+            } catch (err) {
+                console.error("Failed to load user:", err);
+            }
+        }
+        loadUser();
+    }, []);
+
+    // Load projects
     useEffect(() => {
         let isMounted = true;
 
@@ -112,7 +128,6 @@ export default function ProjectsPage() {
             } catch (err: any) {
                 if (!isMounted) return;
 
-                // If not authorized, kick them back to login
                 if (String(err.message).includes("401")) {
                     setError("You're not signed in. Redirecting to login…");
                     setTimeout(() => router.push("/login"), 800);
@@ -141,222 +156,251 @@ export default function ProjectsPage() {
         });
     }, [projects, search]);
 
-    return (
-        <div className="flex w-full justify-center px-3 md:px-8 py-6 md:py-8">
-            <div className="w-full max-w-6xl flex flex-col gap-4">
-                {/* Header */}
-                <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                    <div>
-                        <h2 className="text-lg font-semibold text-[#141B41] dark:text-slate-50">
-                            Projects
-                        </h2>
-                        <p className="text-xs text-slate-600 dark:text-slate-400">
-                            See the projects you're part of and what phase they're in.
-                        </p>
-                    </div>
+    // Show onboarding if user has NO projects (blocks everything until they create one)
+    const showOnboarding = !loading && projects.length === 0 && !error;
 
-                    <div className="flex gap-2 items-center">
+    const handleCreateProject = () => {
+        router.push("/projects/new");
+    };
+
+    return (
+        <>
+            <div className="flex w-full justify-center px-3 md:px-8 py-6 md:py-8">
+                <div className="w-full max-w-6xl flex flex-col gap-4">
+                    {/* Header */}
+                    <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                        <div>
+                            <h2 className="text-lg font-semibold text-[#141B41] dark:text-slate-50">
+                                Projects
+                            </h2>
+                            <p className="text-xs text-slate-600 dark:text-slate-400">
+                                See the projects you're part of and what phase they're in.
+                            </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => router.push("/projects/new")}
+                                className="
+                                    text-xs font-semibold px-4 py-2 rounded-xl shadow
+                                    bg-[#FFC857] text-[#141B41] hover:bg-[#FC814A]
+                                    dark:bg-[#FFC857] dark:text-[#141B41] dark:hover:bg-[#FC814A]
+                                    transition-colors
+                                "
+                            >
+                                Create New Project
+                            </button>
+                        </div>
+                    </header>
+
+                    {/* Search bar */}
+                    <div className="flex items-center gap-2">
                         <input
                             type="text"
-                            placeholder="Search by name or description…"
+                            placeholder="Search projects…"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             className="
-                                rounded-2xl px-3 py-2 text-xs w-56
-                                border border-[#E2D7C8] bg-white text-[#141B41] placeholder:text-slate-400
-                                focus:outline-none focus:ring-2 focus:ring-[#177E89]/40
-                                dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-100 dark:placeholder:text-slate-500
+                                flex-1 px-3 py-2 text-sm rounded-xl
+                                bg-white border border-[#E2D7C8] text-[#141B41] placeholder:text-slate-400
+                                focus:outline-none focus:ring-2 focus:ring-[#177E89]
+                                dark:bg-[#141B41] dark:border-slate-700 dark:text-slate-50
                             "
                         />
+                    </div>
 
-                        <button
-                            onClick={() => router.push("/projects/new")}
+                    {/* Loading / Error / Projects */}
+                    {loading ? (
+                        <div className="text-center py-8">
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                Loading projects…
+                            </p>
+                        </div>
+                    ) : error ? (
+                        <div
                             className="
-                                rounded-2xl px-4 py-2 text-xs font-semibold shadow
-                                bg-[#FFC857] text-[#141B41] hover:bg-[#FC814A] transition-colors
+                                text-center rounded-2xl px-4 py-6 text-xs
+                                border bg-white
+                                border-red-300 text-red-700
+                                dark:border-red-400/50 dark:bg-red-300/15 dark:text-red-200
                             "
                         >
-                            + New Project
-                        </button>
-                    </div>
-                </header>
+                            <p className="font-medium mb-1">Error</p>
+                            <p>{error}</p>
+                        </div>
+                    ) : (
+                        <section className="flex flex-col gap-3">
+                            {filteredProjects.map((p) => {
+                                const chip = getStatusChip(p.status);
+                                const todaysActivities: ActivitySummaryUi[] =
+                                    (p.todays_activities as ActivitySummaryUi[]) ?? [];
+                                const hasUnread = p.has_unread_messages ?? false;
+                                const completion = p.completion_percentage ?? 0;
 
-                {/* Loading / error states */}
-                {loading && (
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                        Loading your projects…
-                    </div>
-                )}
-                {error && !loading && (
-                    <div className="text-xs text-[#FC814A] dark:text-[#FC814A]">
-                        {error}
-                    </div>
-                )}
-
-                {/* Projects grid */}
-                {!loading && !error && (
-                    <section className="grid gap-3 md:grid-cols-2">
-                        {filteredProjects.map((p) => {
-                            const chip = getStatusChip(p.status);
-                            const todaysActivities: ActivitySummaryUi[] =
-                                (p as any).todays_activities ?? [];
-                            const completion = (p as any).completion_percentage ?? 0;
-                            const hasUnread = !!(p as any).has_unread_messages;
-
-                            return (
-                                <div
-                                    key={p.project_id}
-                                    onClick={() =>
-                                        router.push(`/projects/${p.project_id}`)
-                                    }
-                                    className="
-                                        px-4 py-3 rounded-2xl cursor-pointer flex items-stretch justify-between gap-3 text-xs
-                                        border bg-white shadow-sm
-                                        border-[#E2D7C8] hover:border-[#177E89]/50 hover:bg-[#FDFBF7]
-                                        transition-colors
-                                        dark:border-[#452103] dark:bg-[#141B41] dark:hover:bg-[#141B41]/80
-                                    "
-                                >
-                                    {/* Left side: name, weather, today's activities */}
-                                    <div className="flex flex-1 flex-col gap-2 min-w-0">
-                                        {/* Top row: name + role + weather + status + messages */}
-                                        <div className="flex items-start gap-2">
-                                            <div className="flex flex-col flex-1 min-w-0">
-                                                {/* Project name row with role badge and weather */}
-                                                <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                                                    <h3 className="text-sm font-semibold text-[#141B41] dark:text-slate-50 truncate">
-                                                        {p.project_name}
-                                                    </h3>
-                                                    <div className="shrink-0">
-                                                        <ProjectRoleBadge roleKey={p.key} />
+                                return (
+                                    <div
+                                        key={p.project_id}
+                                        onClick={() =>
+                                            router.push(`/projects/${p.project_id}`)
+                                        }
+                                        className="
+                                            px-4 py-3 rounded-2xl cursor-pointer flex items-stretch justify-between gap-3 text-xs
+                                            border bg-white shadow-sm
+                                            border-[#E2D7C8] hover:border-[#177E89]/50 hover:bg-[#FDFBF7]
+                                            transition-colors
+                                            dark:border-[#452103] dark:bg-[#141B41] dark:hover:bg-[#141B41]/80
+                                        "
+                                    >
+                                        {/* Left side: name, weather, today's activities */}
+                                        <div className="flex flex-1 flex-col gap-2 min-w-0">
+                                            {/* Top row: name + role + weather + status + messages */}
+                                            <div className="flex items-start gap-2">
+                                                <div className="flex flex-col flex-1 min-w-0">
+                                                    {/* Project name row with role badge and weather */}
+                                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                                        <h3 className="text-sm font-semibold text-[#141B41] dark:text-slate-50 truncate">
+                                                            {p.project_name}
+                                                        </h3>
+                                                        <div className="shrink-0">
+                                                            <ProjectRoleBadge roleKey={p.key} />
+                                                        </div>
+                                                        <div className="shrink-0">
+                                                            <ProjectWeatherBadge
+                                                                lat={(p as any).latitude ?? 34.1015}
+                                                                lon={(p as any).longitude ?? -84.5194}
+                                                            />
+                                                        </div>
                                                     </div>
-                                                    <div className="shrink-0">
-                                                        <ProjectWeatherBadge
-                                                            lat={(p as any).latitude ?? 34.1015}
-                                                            lon={(p as any).longitude ?? -84.5194}
-                                                        />
-                                                    </div>
+
+                                                    {/* Address */}
+                                                    {(() => {
+                                                        const parts: string[] = [];
+
+                                                        if (p.address_line1) parts.push(p.address_line1);
+                                                        if (p.address_line2) parts.push(p.address_line2);
+
+                                                        const cityState = [p.city, p.state].filter(Boolean).join(", ");
+                                                        if (cityState) parts.push(cityState);
+
+                                                        if (p.postal_code) parts.push(p.postal_code);
+
+                                                        const fullAddress = parts.join(", ");
+
+                                                        if (!fullAddress) return null;
+
+                                                        return (
+                                                            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                                                                {fullAddress}
+                                                            </p>
+                                                        );
+                                                    })()}
                                                 </div>
 
-                                                {/* Address */}
-                                                {(() => {
-                                                    const parts: string[] = [];
+                                                {/* Status chip and unread indicator */}
+                                                <div className="flex items-start gap-2 shrink-0">
+                                                    <span
+                                                        className={`text-[10px] px-2 py-1 rounded-full whitespace-nowrap ${chip.className}`}
+                                                    >
+                                                        {chip.label}
+                                                    </span>
 
-                                                    if (p.address_line1) parts.push(p.address_line1);
-                                                    if (p.address_line2) parts.push(p.address_line2);
-
-                                                    const cityState = [p.city, p.state].filter(Boolean).join(", ");
-                                                    if (cityState) parts.push(cityState);
-
-                                                    if (p.postal_code) parts.push(p.postal_code);
-
-                                                    const fullAddress = parts.join(", ");
-
-                                                    if (!fullAddress) return null;
-
-                                                    return (
-                                                        <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-                                                            {fullAddress}
-                                                        </p>
-                                                    );
-                                                })()}
+                                                    {hasUnread && (
+                                                        <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-[#FFC857]/20 text-[12px]">
+                                                            💬
+                                                            <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#EF4444] ring-1 ring-white" />
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
 
-                                            {/* Status chip and unread indicator */}
-                                            <div className="flex items-start gap-2 shrink-0">
-                                                <span
-                                                    className={`text-[10px] px-2 py-1 rounded-full whitespace-nowrap ${chip.className}`}
-                                                >
-                                                    {chip.label}
-                                                </span>
+                                            {/* Today's Activities */}
+                                            <div className="mt-1">
+                                                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                                                    Today&apos;s Activities
+                                                </p>
 
-                                                {hasUnread && (
-                                                    <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-[#FFC857]/20 text-[12px]">
-                                                        💬
-                                                        <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#EF4444] ring-1 ring-white" />
-                                                    </span>
+                                                {todaysActivities.length === 0 ? (
+                                                    <p className="mt-0.5 text-[12px] text-slate-600 dark:text-slate-400">
+                                                        No work scheduled today.
+                                                    </p>
+                                                ) : (
+                                                    <ul className="mt-0.5 space-y-0.5">
+                                                        {todaysActivities.slice(0, 2).map((a) => (
+                                                            <li
+                                                                key={a.id}
+                                                                className="flex items-center gap-2 text-[12px] text-slate-700 dark:text-slate-200"
+                                                            >
+                                                                <span
+                                                                    className={`h-2 w-2 rounded-full ${a.member_on_site
+                                                                        ? "bg-emerald-500"
+                                                                        : "bg-red-500"
+                                                                        }`}
+                                                                />
+                                                                <span className="truncate">
+                                                                    {a.title}
+                                                                    {a.member_name
+                                                                        ? ` – ${a.member_name}`
+                                                                        : ""}
+                                                                    <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">
+                                                                        {a.member_on_site
+                                                                            ? "(On site)"
+                                                                            : "(Off site)"}
+                                                                    </span>
+                                                                </span>
+                                                            </li>
+                                                        ))}
+                                                        {todaysActivities.length > 2 && (
+                                                            <li className="text-[11px] text-slate-400 dark:text-slate-500">
+                                                                +{" "}
+                                                                {todaysActivities.length -
+                                                                    2}{" "}
+                                                                more…
+                                                            </li>
+                                                        )}
+                                                    </ul>
                                                 )}
                                             </div>
                                         </div>
 
-                                        {/* Today's Activities */}
-                                        <div className="mt-1">
-                                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                                                Today&apos;s Activities
-                                            </p>
-
-                                            {todaysActivities.length === 0 ? (
-                                                <p className="mt-0.5 text-[12px] text-slate-600 dark:text-slate-400">
-                                                    No work scheduled today.
-                                                </p>
-                                            ) : (
-                                                <ul className="mt-0.5 space-y-0.5">
-                                                    {todaysActivities.slice(0, 2).map((a) => (
-                                                        <li
-                                                            key={a.id}
-                                                            className="flex items-center gap-2 text-[12px] text-slate-700 dark:text-slate-200"
-                                                        >
-                                                            <span
-                                                                className={`h-2 w-2 rounded-full ${a.member_on_site
-                                                                    ? "bg-emerald-500"
-                                                                    : "bg-red-500"
-                                                                    }`}
-                                                            />
-                                                            <span className="truncate">
-                                                                {a.title}
-                                                                {a.member_name
-                                                                    ? ` – ${a.member_name}`
-                                                                    : ""}
-                                                                <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">
-                                                                    {a.member_on_site
-                                                                        ? "(On site)"
-                                                                        : "(Off site)"}
-                                                                </span>
-                                                            </span>
-                                                        </li>
-                                                    ))}
-                                                    {todaysActivities.length > 2 && (
-                                                        <li className="text-[11px] text-slate-400 dark:text-slate-500">
-                                                            +{" "}
-                                                            {todaysActivities.length -
-                                                                2}{" "}
-                                                            more…
-                                                        </li>
-                                                    )}
-                                                </ul>
-                                            )}
+                                        {/* Right side: circular progress */}
+                                        <div className="flex flex-col items-center justify-center gap-1 shrink-0">
+                                            <CircularProgress value={completion} />
+                                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                Progress
+                                            </span>
                                         </div>
                                     </div>
+                                );
+                            })}
 
-                                    {/* Right side: circular progress */}
-                                    <div className="flex flex-col items-center justify-center gap-1 shrink-0">
-                                        <CircularProgress value={completion} />
-                                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                            Progress
-                                        </span>
-                                    </div>
+                            {filteredProjects.length === 0 && !loading && (
+                                <div
+                                    className="
+                                        col-span-full text-center rounded-2xl px-4 py-6 text-xs
+                                        border bg-white
+                                        border-[#E2D7C8] text-slate-600
+                                        dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-400
+                                    "
+                                >
+                                    <p className="font-medium text-[#141B41] dark:text-slate-200 mb-1">
+                                        {search ? "No matching projects." : "No projects yet."}
+                                    </p>
+                                    <p>{search ? "Try a different search term." : "Start by creating your first project."}</p>
                                 </div>
-                            );
-                        })}
-
-                        {filteredProjects.length === 0 && (
-                            <div
-                                className="
-                                    col-span-full text-center rounded-2xl px-4 py-6 text-xs
-                                    border bg-white
-                                    border-[#E2D7C8] text-slate-600
-                                    dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-400
-                                "
-                            >
-                                <p className="font-medium text-[#141B41] dark:text-slate-200 mb-1">
-                                    No projects yet.
-                                </p>
-                                <p>Start by creating your first project.</p>
-                            </div>
-                        )}
-                    </section>
-                )}
+                            )}
+                        </section>
+                    )}
+                </div>
             </div>
-        </div>
+
+            {/* Onboarding Dialog - ALWAYS shows for users with 0 projects */}
+            {showOnboarding && (
+                <OnboardingDialog
+                    userName={user?.full_name}
+                    onCreateProject={handleCreateProject}
+                />
+            )}
+        </>
     );
 }

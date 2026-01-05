@@ -1,13 +1,9 @@
-// frontend/app/projects/[id]/messages/page.tsx
-
-import MessagesClient from "./chat-client";
-export const dynamicParams = false;
+﻿import ChatClient from "./chat-client";
 
 export function generateStaticParams() {
-    return [];
+  return [];
 }
 
-
-export default function ProjectMessagesPage() {
-    return <MessagesClient />;
+export default function ChatPage() {
+  return <ChatClient />;
 }

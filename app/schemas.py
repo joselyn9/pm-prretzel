@@ -1,7 +1,7 @@
 from datetime import datetime, date
 from typing import Optional, List, Literal, Dict, Any
 from uuid import UUID
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, model_validator, ConfigDict
 from enum import Enum
 from decimal import Decimal
 
@@ -218,7 +218,7 @@ class ProjectCreateRequest(BaseModel):
     city: Optional[str] = None
     state: Optional[str] = None
     postal_code: Optional[str] = None
-    # ❌ No latitude/longitude here – backend will compute them
+
 
 
 class ProjectUpdateRequest(BaseModel):
@@ -745,7 +745,6 @@ class ProjectBudgetRead(BaseModel):
 # ============= Budget Item Schemas =============
 
 class BudgetItemCreate(BaseModel):
-    # Optional fields for comprehensive template
     phase: Optional[str] = None
     category: Optional[str] = None
     cost_code: Optional[str] = None
@@ -875,45 +874,70 @@ class MyEventType(str, Enum):
     GENERAL = "GENERAL"
     MEETING = "MEETING"
     INSPECTION = "INSPECTION"
+    
 
 class MyEventCreate(BaseModel):
     title: str
-    description: Optional[str] = None
-    location: Optional[str] = None
-    event_type: MyEventType = MyEventType.GENERAL
     start: datetime
     end: Optional[datetime] = None
-    is_all_day: bool = False
     project_id: Optional[UUID] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
+    event_type: str = "GENERAL"
+    is_all_day: bool = False
+    color: Optional[str] = None  # only for non-project events
 
+class MyEventUpdate(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    title: Optional[str] = None
+    start_time: Optional[datetime] = Field(default=None, alias="start")
+    end_time: Optional[datetime] = Field(default=None, alias="end")
+    project_id: Optional[UUID] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
+    event_type: Optional[str] = None
+    is_all_day: Optional[bool] = None
+    color: Optional[str] = None
 
 class MyEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
     id: UUID
     title: str
-    start: datetime
-    end: Optional[datetime] = None
+
+    start: datetime = Field(alias="start_time")
+    end: Optional[datetime] = Field(default=None, alias="end_time")
+
     project_id: Optional[UUID] = None
     project_name: Optional[str] = None
+
     location: Optional[str] = None
     description: Optional[str] = None
 
-    class Config:
-        orm_mode = True
+    source: str = "my"
 
+    event_type: str = "GENERAL"
+    is_all_day: bool = False
+    color: Optional[str] = None
 
 class CalendarEventRead(BaseModel):
-    """
-    Unified event type used by the /api/calendar/events endpoint.
-    Matches your frontend CalendarEvent shape.
-    """
     id: UUID
     title: str
-    start: datetime
-    end: Optional[datetime] = None
-    source: Literal["my", "project"]
     project_id: Optional[UUID] = None
     project_name: Optional[str] = None
-    location: Optional[str] = None    
+    start: datetime
+    end: Optional[datetime] = None
+    location: Optional[str] = None
+    description: Optional[str] = None
+    source: Literal["my"] = "my"
+    event_type: str = "GENERAL"
+    is_all_day: bool = False
+    color: Optional[str] = None
+    
+    
+# ============================================================================
+# DAILY PROGRESS SCHEMAS    
 
 class DailyProgressStage(str, Enum):
     """Progress stages in order"""

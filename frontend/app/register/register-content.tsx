@@ -207,7 +207,7 @@ export default function RegisterContent() {
             if (projectId) {
                 router.push(`/projects/${projectId}`);
             } else {
-                router.push("/settings");
+                router.push("/projects");
             }
         } catch (err: any) {
             console.error(err);
@@ -245,7 +245,7 @@ export default function RegisterContent() {
         <div
             className="
                 min-h-screen flex items-center justify-center px-4
-                bg-[#FDFBF7] text-[#141B41]
+                bg-[#2d5f5d] text-[#141B41]
                 dark:bg-[#141B41] dark:text-slate-50
             "
         >

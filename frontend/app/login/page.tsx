@@ -1,4 +1,4 @@
-// frontend/app/login/page.tsx
+﻿// frontend/app/login/page.tsx
 
 "use client";
 
@@ -99,7 +99,7 @@ function LoginPageInner() {
         <div
             className="
                 min-h-screen flex items-center justify-center px-4
-                bg-[#FDFBF7] text-[#141B41]
+                bg-[#2d5f5d] text-[#141B41]
                 dark:bg-[#141B41] dark:text-slate-50
             "
         >
