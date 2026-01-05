@@ -1,0 +1,340 @@
+"id","name","description","is_custom","date_added","created_by_id"
+"eb543f52-0dec-4b04-8015-054e223cf507","Site survey and layout",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"065ab5de-c267-432f-b2ac-2c857b66e9a9","Soil testing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"cf8e1afa-65b1-48f7-8989-0afaba777487","Utility locate",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d031c001-7da2-476b-a669-2ae613bfec68","Site clearing and grubbing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"5c4ac286-ecfb-409c-9438-6af2bef78e96","Tree removal",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0f7ef805-d696-495b-bab7-5d9e38d3ae90","Stump grinding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f77d29a6-8a12-412f-a7f6-04f6d5410867","Rough grading",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c3503770-8f96-4a0f-9fea-f51c84ea9fc2","Fine grading",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"da306e56-dc43-4279-9e54-4149a797d25f","Temporary power setup",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"348ee09e-d0c6-43fa-9ea2-e966ed15b7bd","Temporary water setup",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"7e7f1126-5c8f-460e-8ed7-ba6851869bb8","Construction access driveway",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"96820eba-1fa0-453d-913f-a6a5633f2edc","Erosion control silt fence",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ad2c3075-f24d-416f-95a9-0e03c474ff82","Jobsite fencing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e0d1d815-db37-4da2-a850-f422287fc3d1","Construction dumpster setup",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"732a535b-e107-4655-89d0-fc4a03b7f8fe","Jobsite toilet setup",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"9df51fbf-ab46-4a39-9a2d-0397eaad70c7","Staging area setup",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8df80c1a-dc01-4043-9e97-d709f670a63c","Site safety signage",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"5370047a-d37d-4391-aecb-3c2e3983c26b","Interior selective demolition",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"38d7b022-4f88-4844-bbc1-faa2ed891cdb","Exterior selective demolition",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"23f5de21-edf8-48c4-828b-301115c26031","Demolition of existing roof",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"20b64f54-1284-4b84-8e31-0cdc5f647f2b","Demolition of existing siding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2b6377d1-504c-475e-bc45-d4ee74ca5055","Demolition of interior walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c26e0351-b0e0-4ccf-8a4b-17c300c94208","Demolition of kitchen cabinets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"61120df0-39df-443d-85dc-6247a3fe85d7","Demolition of bathroom fixtures",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"fa0e2dcb-562a-44de-ad8d-0b25b78713e9","Demolition of flooring",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d9ce226d-6cb3-45ee-9346-023ab2a33a99","Demolition of ceiling finishes",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"00a731fa-1101-4361-aac1-d896cf8caf9f","Demolition of interior doors and trim",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"411fc457-1db1-4597-ac69-5d8e005c7f19","Demolition of decks and porches",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"4dfdd110-0084-4e49-b507-e4657ca47b2a","Demolition of concrete slabs",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ae8c0bb8-be32-4dfa-9fcd-23ef14212f61","Demolition of masonry walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"4cef4cb2-24f7-491d-8397-571927a32ad4","Hazardous material abatement",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2ea3a0f9-3356-430f-bb92-3fc4955de5e7","Temporary shoring and bracing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f7254efb-2cb5-4955-8985-e347aa1082f2","Wall opening cut for new door",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"a39e88c4-c44f-41d7-85a3-ac2701536ef9","Wall opening cut for new window",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"100d70e7-1aca-4f78-a0e4-1c27eab5b36b","Excavation for footings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"45668f7d-633e-4935-a7fc-ef9b03d745d1","Excavation for basement",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2337548c-12a5-4814-bee8-5a069cf39529","Excavation for crawlspace",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"252a4da9-8bb4-4d08-8903-e2677e9946d6","Form and pour concrete footings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"07f0ccd6-c4ea-486d-9f7e-39b82df16527","Form and pour foundation walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"9986faad-c5e7-49b3-9056-138113690bc7","Install CMU foundation walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"acbed786-1759-4ac0-be51-68f9041cc872","Install foundation waterproofing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f6bccfbe-1ef9-490a-bcb4-18716862e515","Install foundation drain tile",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d18909c1-684c-4430-be31-208f68623d14","Install foundation insulation",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"35fe7730-ff05-414d-a4fd-8e12206abf0f","Backfill foundation",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f668e231-ad1a-4e54-bdfd-7f3eedae97c5","Compact backfill",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d95dc514-ea68-42cc-a885-8a9f145b32ac","Install slab vapor barrier",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"a4f69451-ddfb-4028-b208-b3441f807ea1","Install slab reinforcement",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"9618de22-98f1-4f29-a865-970622e4435d","Pour concrete slab on grade",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d2b9c862-2973-4f31-85df-657ee18f3601","Pour garage slab",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"39e31490-811d-4c9b-9cee-00b8bea4e55e","Pour basement slab",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"04837697-4614-4293-85ce-3a129b5555fd","Install concrete piers",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8f19fd06-6fc6-4bc1-a593-07c9deb634b9","Install grade beams",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"dcecad36-3718-4355-8957-20ec81503f32","Install sill plates",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"29f2a212-3442-478e-a43b-ae2274367c9d","Install main beams",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e8edf68c-938b-460f-ae57-ecddf58d34ec","Install steel columns",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"55c48192-8e19-4325-9974-3cf9084166dc","Install floor joists",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"9b602103-67ba-4ba3-bfa0-a04504057eb9","Install floor blocking",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"aef80bcb-392b-4491-857d-d1077764c530","Install subfloor sheathing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c2c82147-4213-429a-9d10-33b352a1f163","Frame exterior walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b82c3346-59d2-4591-8986-6eed65b36061","Frame interior walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"dda8120c-ac4b-497f-880a-8d78064c3de4","Frame bearing walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"09a5a8f5-36b2-448c-9e4d-14cb8706c773","Frame stair openings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"89a4abb3-4449-4f45-b1e5-37b52e8bc8b1","Frame stair stringers",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"6d7e8907-1027-42bb-9ba4-8c2bf9c482d6","Frame balcony structure",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"19e01f61-10d7-43f8-8125-38bf594eec40","Frame deck structure",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"39c46a3e-73be-4613-8196-b33270c1a228","Frame porch roof",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"76124003-b413-4f47-a356-9d377b13ebe0","Frame vaulted ceilings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"bcb70c60-17e0-4429-98d6-019ebb7bd2a5","Install roof trusses",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ff1a423b-50f6-461f-bb51-d665901ef35a","Stick-frame roof rafters",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"693cdc7b-f5b3-4a5e-8a9d-05120ab2e384","Install roof sheathing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d9b59043-3cdd-4e87-9207-d12bcd7435b2","Install structural blocking for cabinets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b7f5aaf1-af73-4f98-a5fe-0e728d5f87d6","Install structural blocking for grab bars",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f20e5638-f13b-42f2-8568-d67366b8fa2e","Install roof underlayment",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"aa900b18-a8f8-453d-862d-1af60ac26f36","Install ice and water shield",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"9874d6b3-5ac3-4f2b-9003-7f60fe885a80","Install asphalt shingles",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"5a7ecc96-9c94-4f2d-9fe7-b10064be2a81","Install architectural shingles",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d7949f1d-7a99-4d88-a7bb-daf4137b44b4","Install metal roofing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8b09abf9-0736-4864-b0ff-e1ac3f88d07a","Install low-slope membrane roof",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"197437d8-503b-4586-b3fc-532517e6a818","Install roof flashing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"6b0baa97-c719-4183-8bec-958594477f75","Install roof boots",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0b605097-80c7-408d-a6cd-6e884f1bb4d0","Install ridge vent",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8bb00e79-7956-4901-b017-99f126a49420","Install attic vents",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"bc34d5f5-39d0-4994-adcc-8534f056cf9e","Install gutters and downspouts",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"21ae90e6-b5b7-492d-97fb-1fbeed14146e","Install gutter guards",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2d309b55-18dd-442b-9566-01b87fde98b7","Install exterior wall sheathing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d47f1cd9-2085-4a90-a611-3292f075433d","Install weather-resistive barrier",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"1b06fbeb-2235-481f-8fbd-093c7ec40345","Tape and flash exterior seams",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b9cc0f2d-2a9e-4dc9-9d02-0f9abbc43036","Install exterior rigid insulation",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e1fa065e-bc91-4b77-8ab4-9939f37f875b","Install brick veneer",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"83cba732-1480-48e0-bcd3-f6c81b38c429","Install stone veneer",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b4ec4a14-6ad6-40f2-b3f4-09665bbc1827","Install stucco system",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c0e434ce-99d9-4db3-b058-c8bca557294d","Install EIFS system",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ef356d47-b863-4829-8f96-9ed6c126bbd0","Install fiber cement siding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b82eb620-050f-4f4c-afef-fed7fb8810fa","Install vinyl siding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"51201ee8-4b78-4412-b794-a93782b2472c","Install wood lap siding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"776ae933-5c58-41b6-bbd1-5c28c4de357f","Install cedar shake siding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"01f9863d-e208-40b5-86b9-39e653a93a16","Install exterior trim boards",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"41d93497-caf2-403b-83fb-ce029726891a","Install corner boards",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"aa823902-12db-48b2-b1f9-f5eaf858fd91","Install exterior soffit",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f4210e7f-88ba-4f57-bca8-6128091d159c","Install exterior fascia",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c1d07999-49d9-499f-b5b5-3795d3473118","Exterior caulking and sealant",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c8f5ab25-0f9e-4cb1-b1c3-e82beb4aca56","Exterior painting - siding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"af19923a-eaad-440e-b495-4f85f2dd7324","Exterior painting - trim",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"488c9f7d-4cc9-4e70-a67f-7d38f5dd88a1","Exterior power washing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f6f2b4f0-94f2-410c-9dcd-bad5e6188b2f","Frame rough openings for windows",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"5d4355bd-c1ef-4144-b01b-60859cee67da","Frame rough openings for doors",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"34d1522e-ee6d-4a94-b884-ba5c671a347e","Install vinyl windows",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0afb31b2-9cd3-4ac7-9eba-4b595695912c","Install wood windows",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e560f220-6821-4938-a843-f3a6348ff20c","Install aluminum windows",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"6efae14a-81ee-4fd9-860f-285e9eb62d8b","Install sliding patio door",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0b69b8c5-032b-4058-acc4-6485a3ac3a73","Install French patio door",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e1c7dd1c-2f43-4768-9f34-f953bec2d174","Install entry door",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"a44a59f2-f442-4e9d-823b-5f36baf04d0a","Install storm door",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"a3a4aca0-7385-4ddb-98b6-aca719ca9316","Install overhead garage door",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"4a6b0043-b3d8-42d7-9a30-8e188063cca5","Install commercial storefront system",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ed54782b-03ca-48c2-b046-eb0114577461","Install skylights",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"62651445-cce1-4568-9f4c-7754d0fd622c","Flash window openings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"4d23996e-b2d4-485b-bc0c-e50ad67e1037","Flash door openings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"84e68afb-d5f8-488e-b818-1aeec2b40185","Install exterior door hardware",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"3e0528ca-8297-477b-817e-b11a668d5239","Under-slab plumbing rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e8bea026-54b2-4a1a-bb23-d1b6f9f221fe","Plumbing rough-in - main stack",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"34457c10-cb52-4de2-90a0-a5c59bd81d44","Plumbing rough-in - bathrooms",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c2ab3a52-7fa3-48b0-aa37-4154e3073601","Plumbing rough-in - kitchen",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f217e501-5d51-4fc3-921d-f6f9094a1d86","Plumbing rough-in - laundry",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"66cd22dc-0ec9-4745-a7e8-a20184da972c","Plumbing rough-in - bar sink",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e55c108a-7a08-4b4d-bc40-8d8ce9537476","Install vent piping",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"56fd3565-d1d5-4d39-ba8c-7019778d56f8","Install gas piping rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8b6a50d3-0d18-472b-8d9b-5577efd69c1d","Install water heater rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ae66e1ca-214e-4ad0-9358-5570305f986d","Install hose bibb rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"9c1281ac-7339-402f-ac36-7efcf36d9340","Install sump pit rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"898d5594-31df-4c36-85a1-de20e2917f76","Pressure test plumbing rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"bb4a4889-8b33-453b-b843-c45918d4af32","HVAC duct rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"dded7d12-62a2-4219-bb80-eb2e79dc7cb9","Install supply trunk lines",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"47d19ce7-32ca-4a89-a905-e60ff3fbeb97","Install return trunk lines",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d1168151-8ac5-4699-9413-c6a1e22643ef","Install branch duct runs",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"9f357c39-fc21-4036-bfc6-0f6b1a046411","Install bath fan ductwork",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"042d666c-69df-4aa0-b39f-f602e173f671","Install dryer vent ductwork",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"59f5e321-abc3-4e09-84e8-8ffcc8c713e0","Install range hood ductwork",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"77640d14-c1f4-4d2d-adee-a9525d4062ec","Install refrigerant line sets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b4047598-d59d-40f5-a24e-1110a8fa0128","Install gas furnace rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"a2b8feaa-20dd-4760-8637-d6945f7ef530","Install mini-split rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"3d5078fe-386a-44bf-a3d4-18672596d92c","Install boiler piping rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c563a72b-a1ab-404f-a4ef-64ce67b66928","Install mechanical room equipment pads",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"71ba66ea-8d39-4d69-b331-defa4b5377a3","Under-slab electrical conduit",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ee7499e7-4bae-4f88-988e-ce62893fa60d","Main electrical service rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"376819db-7d56-495c-aff5-411616b89fb9","Install electrical panel rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"7078aca9-9114-412b-9114-5f3ce4d9cb9a","Branch circuit rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0467bed2-6dec-4ec4-abbf-0190dc7a7fe0","Lighting rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"14794674-a202-4999-b295-bd91b8ef6680","Receptacle rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e80ea4a4-4bc1-4e06-84b8-e744cfcdab2a","Appliance circuit rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"96fca788-68a8-4197-9943-16696e9f73b3","GFCI/AFCI circuit rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"3c09a02f-80b6-435b-8724-489b84e9fa72","Low voltage rough-in - data",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d047f8bc-85a6-4413-ab5d-6564c395e3ef","Low voltage rough-in - cable TV",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b178f3ea-a18e-4e95-997d-b59a02d2d9e1","Low voltage rough-in - security",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8c400b79-8d80-4a9c-9214-50bc6294dcb1","Low voltage rough-in - audio",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"5f414d80-3485-4bf7-b99c-d1bedbbb0011","Fire alarm system rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"76facdf9-6890-4e00-b174-6c5db91c8140","Access control rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"069a43db-2edd-4e4c-951e-ed1be09748ac","Doorbell rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"23ce7b05-d15d-4cd0-a9a6-67d9aeb191d5","Garage door opener rough-in",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"242bfee3-1ca7-4227-8054-6037a987009c","Exterior wall insulation",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"43f7daf4-1d27-43d1-b737-6374e21831e0","Attic blown insulation",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c2873f3b-2680-4ee7-ac9e-d63290773a56","Roof deck insulation",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"41cac943-5137-4d56-9974-68475f941a2e","Floor insulation over crawlspace",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"972cd131-ae07-46aa-afe9-1fd6b23d5654","Floor insulation over garage",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0a9fcd57-2834-450b-8137-51daa256c861","Sound batt insulation",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"31ae8b01-e3c0-47ab-83bf-bce5c54bb713","Spray foam insulation",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"5750aa8c-9341-4f99-be22-3cddf75492e1","Fire caulking and firestopping",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c60cb3cf-c222-4def-8272-effc4294cc07","Drywall hanging - walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d0459b48-864e-4026-994f-da727ab888a1","Drywall hanging - ceilings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"34f28ec8-48da-4a31-964e-7c26cd51caab","Cement board at wet areas",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"19a056f4-375f-4ec9-aa61-80289aa49809","Drywall taping and finishing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"58307781-ebff-483f-9f5c-5002f747fd6a","Drywall sanding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"161e6dbd-5ae3-42ed-a345-141a4330ea6b","Drywall texturing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8e1dc017-3c15-4dc5-b1b6-4b9338c062ef","Acoustical ceiling grid",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"08541aba-b37d-47c1-94cc-e96671f1fb60","Acoustical ceiling tile",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8c2a1254-6c96-4b63-81aa-c12caea5b411","Prime walls and ceilings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8f1e3e07-6415-4570-a011-b1473b8293eb","Paint walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f40956b9-49c1-45bf-bfe5-35e1fd5ae3bc","Paint ceilings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"4ae10fb5-7ac0-42aa-bea1-33c9f77c1c46","Paint interior doors and trim",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"177f1a53-fe0d-4c37-a89e-784245a52479","Accent wall painting",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"4f4a6137-152f-4439-8d88-bab6dba1f356","Apply wallcoverings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"48c0eb53-a9a6-445f-bf00-43fdfad33a23","Remove wallpaper",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2655a65a-7c4e-4b96-ad7c-20e901573805","Repair drywall and repaint",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"3f7bad15-2cde-4e60-a65d-39d20241aa62","Install interior door frames",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b1e17943-cdcf-400b-98b6-75949fc27d6d","Install interior door slabs",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"bba0a597-5771-4437-9d73-59775c0fe38a","Install pocket doors",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"01b1ad9a-63e0-4365-a56c-451d91d2b149","Install barn doors",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"140e0253-c895-4bf7-8ace-51f22be5fad1","Install interior door hardware",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8930e3d2-3757-48ae-8359-350d39972d12","Install window stools and aprons",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ac7c4f1c-c065-4cf0-8f56-f6d39214278b","Install interior window casing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"23ad1d95-f36b-4b78-8121-cc0d160cedc3","Install baseboard",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"1313c4d8-eddc-4ab8-8753-e05d6694337a","Install shoe molding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e871875c-5085-4f87-bf2e-0f1cb6f8865f","Install crown molding",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"9a25cbcb-088d-4538-8da2-afef451b871a","Install wainscoting",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"cbb0477c-4135-40d6-9a74-ebc5e1864503","Install chair rail",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"59fbbd6b-4b9f-4b02-b405-ff71ec10694e","Install stair treads and risers",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"291d4993-71c1-4b20-997f-076e933fd7a7","Install stair handrails",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"65f7ba48-9c3f-4ebf-bf04-9c104931cab0","Install stair guardrails",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"45f39839-4a7e-4274-818a-db177fd4722b","Install closet shelving",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"94f28d98-2fce-45fe-862e-e75a02daf1ad","Install pantry shelving",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8b65226f-436a-4846-8303-c3c456411eab","Install mudroom built-ins",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"021593be-6c93-40ea-a83c-feed5373a590","Install fireplace framing",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8b8d6336-e996-4020-a03a-701b420b38ff","Install fireplace mantel",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"70addcbf-dcb0-4a7f-b3bb-58c4a5f77bc2","Install kitchen base cabinets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d25ca24b-9467-48d4-b7f5-035244de827d","Install kitchen wall cabinets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b7125d9f-0e81-44d2-bea0-c2c92fa71787","Install kitchen pantry cabinets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2bfd3b29-79ff-4a58-af9f-fa941a07810a","Install kitchen island cabinets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c5ab50ab-4958-44bd-8b23-4156dd0da7f7","Install kitchen cabinet hardware",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ad2b1172-6ec9-477a-bc07-84e302d05d2e","Install bathroom vanity cabinets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"112bef41-4084-4c38-b334-9e6d6abaf638","Install laundry room cabinets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"4ee2a026-d4cb-4668-9aa6-0d74706affee","Install office built-in cabinetry",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"338a0a4b-8260-4b80-abd5-90fa66a7bf4f","Install solid surface countertops",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f4f94801-4f18-43f2-8449-96069c5b6882","Install stone countertops",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"1fb6d12e-6cc8-4195-af23-0e5d3d69054c","Install laminate countertops",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"3cde0b0d-41b5-49bd-aa5c-43c7f64a905a","Install butcher block countertops",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"236e3629-ab3c-456e-a17e-6798b8229d83","Install kitchen backsplash tile",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d497326a-b537-4588-b314-4ce34bf7f73d","Install wet bar cabinets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"80834ded-0092-487f-9137-5aad9fdfe75c","Install self-leveling underlayment",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"883c5c02-58d9-40fe-a619-99d5f0e18d8a","Install solid hardwood flooring",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"dcdb82d8-52fa-49d2-9bc7-2ec2241fb252","Install engineered wood flooring",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c206e48f-24fe-4ef5-aadf-f63420b5cf6a","Install bamboo flooring",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"79bda99d-6900-4901-8870-3419a785ed15","Install LVP/LVT flooring",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"cbd1fbec-c8a7-4852-b405-b3395f98e7d4","Install sheet vinyl flooring",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d7cf6fcd-b86e-4cec-82ae-07e7babd4202","Install ceramic tile floor",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8ecde618-7288-4d10-a3cf-4fac9da24429","Install porcelain tile floor",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2a4342d5-1512-48f5-b734-55504eb8a458","Install kitchen tile floor",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"69e49a47-d509-44e5-b8f6-b8ce1b0141fe","Install bathroom tile floor",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"42551d4b-7079-4335-abfe-76229e03e9de","Install shower floor tile",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"7c007d8a-b1b0-43eb-9a66-89c06322dc1e","Install laundry tile floor",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e21087d0-1ca4-428a-bee8-a30ddfbcd04e","Install carpet pad",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"bcb6ec1f-fc95-4e55-960d-a1d71de773b6","Install bedroom carpet",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"56badc37-1edd-4394-9ee5-65094bab8a51","Install hallway carpet",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c4a948de-84bd-4ed2-a91c-fca849dfd66f","Install stair carpet runner",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0260e3ac-dbf7-484d-9e01-a4298fa85534","Install gym rubber flooring",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"48b2c99d-51c4-482b-8468-91abba439378","Install epoxy garage floor coating",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c935c2eb-11fc-4f26-b886-14c397094624","Install bathtub",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8fa5ed0f-e522-4fc7-8a26-f496ad635287","Install tub/shower combo",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"27303f1b-9826-4fca-879a-b8c0c020ddeb","Install walk-in shower pan",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d7c2d28e-f6fb-4c49-a0bc-203f7ffb1299","Install shower wall tile",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"5899aabd-f263-4893-b5c3-d36f742d169b","Install tub surround tile",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f89bf053-5484-4c37-a0c5-c51500dcfe57","Install shower niche",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"da70d52b-99fd-4901-9319-99bd406cfd4b","Install shower glass enclosure",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"13480091-b308-4664-96a1-2c03fc95c55d","Install toilets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"4b2610aa-d6f0-4a70-ac44-b03e9d84769e","Install bidet",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"6db077e6-7b56-4bd1-a11d-184e47a54461","Install bathroom sinks",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"1176984b-3f41-4253-b3ee-8e28fffb82e9","Install bathroom faucets",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"52bb67de-18e8-45fe-a1ba-dd0ab002109c","Install tub and shower trim",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e3f6a03e-0912-402c-9cbf-16b0b80b3bd6","Install bath accessories",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e891203d-68dc-4ab6-8c44-d19c6a415da7","Install bath mirrors",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2c482c3e-5ef3-453c-bf24-65406ee444fb","Install laundry sink",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"29dd799a-c5dc-4b45-8572-5b2f686f5a7a","Install exterior hose bibbs",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c45e3826-4636-4b8b-a341-77d194799b63","Install interior light fixtures",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"7c54815c-9311-4009-a5fc-8a3f61483c02","Install recessed can lights",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"102b53a8-a92f-4565-9bdb-5d24d0f2a787","Install wafer lights",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"6cc995dc-20bf-46d1-925f-b6707b810320","Install under-cabinet lighting",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"5a89d6f9-d723-4ceb-bb6d-79f29ee8b7b8","Install pendant lights",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ccfab7d7-baf0-4650-8a4e-331b99726e41","Install chandeliers",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d8bd3631-7610-4250-ab17-a2f946cb0f04","Install exterior light fixtures",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"6f017a3f-9209-4e79-8cb3-225b768fdeb7","Install ceiling fans",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"7cdac93e-3abb-4541-9436-174713701d35","Install receptacles and switches",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"362f9b22-9f20-42d3-a87d-126165967cef","Install dimmers",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c6323644-6c4a-4fd0-986c-33e429a2bf61","Install smoke detectors",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"a7a6c401-d6ad-45a5-9981-af93639c873d","Install CO detectors",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"13c184d9-f013-47a3-8b94-13e44966d47b","Install electrical panel breakers",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"17852f27-0c4d-4b4a-bc1c-6805193d13dc","Install HVAC furnace",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"a36ea755-8cd8-4078-b408-b40709acb051","Install HVAC air handler",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"47e6d2b1-31ed-4a73-b5e5-3d42d12277e2","Install HVAC condenser or heat pump",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"10da737c-bdf0-4ca7-bd1a-ef1bcbe4e398","Install HVAC registers and grilles",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"22c02e2a-f6b4-4c80-995d-d56fc56f1d87","Startup and balance HVAC",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"48326546-f60d-44bb-ae5a-a40f860e9c2a","Install tank water heater",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"63119099-25be-444e-b08c-e3f8d7433542","Install tankless water heater",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"29fb8862-b823-4f64-93b4-19c2f875eb29","Install sump pump",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"05c6ca39-c1be-4734-b02c-3314c78c310e","Install garbage disposal",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"1ab0ed80-7bd6-464c-8e74-f799ca1b5704","Install dishwasher",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8bd3a2de-2052-4af6-9900-375901ca1df0","Install range or cooktop",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0cd64f49-bde4-4ee9-9b2f-7a3301c97758","Install wall oven",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ad40ba8e-e81d-4723-a7e3-45c60c10987c","Install refrigerator",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"a0b6e066-63fd-46dc-9ae2-f088a1ed40c4","Install washer and dryer",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"771ab3b1-078b-4370-81c2-f893004e3e1b","Install front sidewalk",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"76bfa839-d7b9-4b30-8dc7-67856e2f1544","Install backyard sidewalk",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"ebe4f057-1924-487c-995e-1a86687d3201","Install concrete driveway",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"57ac6022-1f8b-4fda-8f38-bfcea41f19e1","Install asphalt driveway",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"72a63755-0710-4842-b978-1bfc2cf87b9a","Install paver driveway",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0de75b7b-d453-42a2-ad28-cc8258b371bf","Install concrete patio",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f2a53028-2095-45a8-b766-9d5e6dc87366","Install paver patio",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b85681a2-e630-4b2a-8288-de9f3471fd32","Install exterior concrete stairs",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"46f7fa3a-5556-4bd0-9450-ac51e84d2715","Install exterior railings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e33fb383-d2c9-4943-9720-294cd1e0b4f3","Install retaining wall",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2cd4c652-5cd4-4c2f-9cd3-c124cb8b63f9","Install site drainage swales",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"9cde22b8-bd74-46e3-acba-7b9354eaff70","Install French drain system",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0bf5f9c0-9cc2-48a9-b800-3e7b6091b780","Install topsoil",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"808aff74-1b92-4185-811c-5587d74900b7","Install sod",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"bbd3ed48-a7a5-46fd-85e2-ca17d751efb5","Hydroseeding lawn",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"59d8bd97-1f16-48f0-8d3d-bed9e72ba78d","Install landscape plantings",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f89cd9d1-1b6c-4cd7-ae57-c55a437128a4","Install irrigation main lines",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"73275ec9-218b-4bd8-a252-e144da330dbe","Install irrigation heads",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c58922da-f1f7-408c-8aae-8b1d1edb7cb0","Install landscape lighting",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"fb344a9b-8d30-4727-9896-7a0b5e22c77a","Install wood privacy fence",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"0fd49b59-60f5-427e-accc-41343afea39d","Install metal fence",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"a0dbaad5-7c1c-4485-a746-478c8578f5d0","Install site gates",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"80b04e3b-5f04-4a83-9da2-6b58aa7a4713","Build lobby reception desk",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f0cc88e1-4878-4493-863d-b6b4c5ffcd30","Build office demising walls",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"c76d89fc-82fe-4739-8628-9f6d0523e463","Install acoustic wall panels",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b09c6199-78c7-4bb0-a38c-f6e460dd22d0","Install commercial restroom partitions",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"d317baf9-c2c4-42e9-a247-21eeaf6983cf","Install commercial restroom accessories",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"6c72e4cc-e979-416d-8c64-8974c784e37b","Install exit signs",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"de3c7cc5-caa6-4eb5-9b84-0066d24c6886","Install emergency lighting",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"01c71e77-18a5-4ba5-8853-f20cdf97c9b2","Striping parking lot",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"990ca05e-548b-4134-919f-2fb48b9ee34b","Install bollards",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"8ef234f8-cf3b-4c8f-a9c4-107fe9d2e283","Install bike racks",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"151a1c5b-1345-48b8-856e-d2357e26fb55","Interior punch list repairs",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f3e0ad82-7c1d-4090-9d73-318799bf74ad","Exterior punch list repairs",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"f60882b1-307a-4a4f-8ea1-dcb23404bf75","Final interior cleaning",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"74a5df8b-14fc-4cc7-b555-a9c8a7498cbc","Final exterior cleaning",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"30d8b0dd-3374-4a95-9bcf-50cbf93fe011","Final window cleaning",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"2af6f73c-567e-4939-be47-6b3e375fd549","System startup and commissioning",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"039b6a19-c9ef-4ffa-b05d-1fc84a6e1b6a","Inspect life safety systems",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"b4489136-90d2-4132-a882-ce32c0005558","Owner orientation walk-through",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"268ec2a6-71f0-4c21-9a11-00d93a63aeb4","Warranty walk-through",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"6c9b58e4-b1e0-40ac-bd77-254276388c53","Seasonal HVAC maintenance",NULL,False,"2025-11-30 19:13:04.090112-05",NULL
+"e11a365a-7d3a-42de-8518-06e4cc782398","Acoustical ceiling grid",NULL,True,"2025-12-01 16:01:50.915521-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"65464383-f7f6-43fc-88dd-f9e3ee22c338","Demolition of decks and porches",NULL,True,"2025-12-05 16:09:43.938092-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"7a6c9a64-3c68-4e99-b497-45d91d436d0a","Frame exterior walls",NULL,True,"2025-12-05 16:09:43.959651-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"13e28616-9638-46f1-baa3-ae6d68528e2d","Install electrical panel rough-in",NULL,True,"2025-12-05 16:09:43.97321-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"f31a76bc-dda7-4527-98a4-6e8096e38399","Demolition of decks and porches",NULL,True,"2025-12-07 22:18:07.177635-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"9542599c-66a7-4dd4-aa7c-2b6fcb524776","Install porcelain tile floor",NULL,True,"2025-12-07 22:18:07.214405-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"17a6f2a4-d6a6-46eb-a888-1332be6e1520","Build a grill",NULL,True,"2025-12-07 22:18:07.228322-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"784fbd1c-2140-4aed-b3e7-064477950cee","Demolition of ceiling finishes",NULL,True,"2025-12-17 10:01:14.956494-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"5714d427-0970-4ca6-8164-ff08581e5e79","Frame balcony structure",NULL,True,"2025-12-17 10:01:14.988503-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"37ee5292-c9f4-4265-b4df-2e0ef3c97fea","Install boiler piping rough-in",NULL,True,"2025-12-17 10:01:15.002693-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"f29f3cd4-dabf-4195-87dd-c8a76bbf7b6b","Fix Frame",NULL,True,"2025-12-17 10:01:15.01664-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"777c3535-0634-4789-a0f6-1ab60e00c4f0","Access control rough-in",NULL,True,"2025-12-17 14:20:55.57078-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"dce3579d-062f-40ed-9e3a-4f3c947bbda6","Exterior punch list repairs",NULL,True,"2025-12-17 14:20:55.609141-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"b413c50b-f543-43f7-8d0f-7a54e863834b","Frame interior walls",NULL,True,"2025-12-17 14:20:55.623841-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"b2fd2123-bf49-4bd6-be9a-f2abcdda27d9","Test",NULL,True,"2025-12-17 14:20:55.63614-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"a7194f69-e930-4680-bc08-d16d066d257e","Accent wall painting",NULL,True,"2025-12-19 11:39:20.939603-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"4a76b94e-6de3-4f70-a697-57ae19918edb","Erosion control silt fence",NULL,True,"2025-12-19 11:40:04.127256-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"025f34b4-e787-464f-942b-648287086eec","Install bath mirrors",NULL,True,"2025-12-19 11:54:39.366875-05","7829d4b1-0b21-41dd-aa20-303d2184d190"
+"7c28fd9a-55be-4b77-90f4-3d6d88c92fc5","Demolition of masonry walls",NULL,True,"2025-12-19 14:13:36.229303-05","7829d4b1-0b21-41dd-aa20-303d2184d190"

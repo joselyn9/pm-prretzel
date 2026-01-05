@@ -1,0 +1,17 @@
+"id","key","label","category","description"
+1,"project.create","Create projects","Project",NULL
+2,"project.view","View project details","Project",NULL
+3,"project.update","Edit project details","Project",NULL
+4,"project.archive","Archive / close projects","Project",NULL
+5,"member.manage","Invite/remove project members","Membership",NULL
+6,"member.assign_roles","Assign roles to members","Membership",NULL
+7,"message.read_all","Read all project messages","Messaging",NULL
+8,"message.post","Post messages","Messaging",NULL
+9,"message.delete_own","Delete own messages","Messaging",NULL
+10,"docs.view","View project documents","Docs",NULL
+11,"docs.upload","Upload project documents","Docs",NULL
+12,"tools.ai_use","Use AI assistant on project","Tools",NULL
+13,"financials.view_budget","View original budgets / estimates","Financials",NULL
+14,"financials.edit_budget","Edit budgets / estimates","Financials",NULL
+15,"bids.view","View trade bids","Financials",NULL
+16,"bids.approve","Approve bids / selections","Financials",NULL
