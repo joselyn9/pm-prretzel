@@ -72,8 +72,8 @@ export default function NewProjectPage() {
         status: "pending",
     });
 
-    const baseUrl =
-        process.env.NEXT_PUBLIC_BACKEND_BASE_URL || "http://127.0.0.1:8000";
+    const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
+    if (!API_BASE_URL) throw new Error("NEXT_PUBLIC_API_BASE_URL not set!");
 
     // Build the single intake JSON document
     const buildIntakeDocument = (): ProjectIntake => {
@@ -133,7 +133,7 @@ export default function NewProjectPage() {
         setZoningError(null);
 
         try {
-            const res = await fetch(`${baseUrl}/api/zoning/lookup`, {
+            const res = await fetch(`${API_BASE_URL}/api/zoning/lookup`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -187,7 +187,7 @@ export default function NewProjectPage() {
             }
 
             // 1) Create the project itself
-            const createRes = await fetch(`${baseUrl}/api/projects`, {
+            const createRes = await fetch(`${API_BASE_URL}/api/projects`, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -213,7 +213,7 @@ export default function NewProjectPage() {
 
             // 2) Send the intake JSON doc for RAG
             const intakeRes = await fetch(
-                `${baseUrl}/api/projects/${projectId}/intake`,
+                `${API_BASE_URL}/api/projects/${projectId}/intake`,
                 {
                     method: "POST",
                     headers: {
@@ -265,8 +265,8 @@ export default function NewProjectPage() {
                                 <div
                                     key={s}
                                     className={`h-1.5 w-6 rounded-full ${s <= step
-                                            ? "bg-[#177E89]"
-                                            : "bg-slate-200 dark:bg-slate-700"
+                                        ? "bg-[#177E89]"
+                                        : "bg-slate-200 dark:bg-slate-700"
                                         }`}
                                 />
                             ))}
@@ -467,8 +467,8 @@ export default function NewProjectPage() {
                                 disabled={!canGoNextFromStep1()}
                                 onClick={handleNextFromStep1}
                                 className={`px-4 py-2 rounded-2xl text-xs font-semibold ${canGoNextFromStep1()
-                                        ? "bg-[#177E89] text-white hover:bg-[#145E66]"
-                                        : "bg-slate-300 text-slate-500 cursor-not-allowed"
+                                    ? "bg-[#177E89] text-white hover:bg-[#145E66]"
+                                    : "bg-slate-300 text-slate-500 cursor-not-allowed"
                                     }`}
                             >
                                 Next: Name, Type & End Date
@@ -613,8 +613,8 @@ export default function NewProjectPage() {
                                 type="button"
                                 onClick={() => setIntakeMethod("UploadDocuments")}
                                 className={`text-left rounded-2xl border px-3 py-3 ${intakeMethod === "UploadDocuments"
-                                        ? "border-[#177E89] bg-[#177E89]/5"
-                                        : "border-[#E2D7C8] bg-white dark:border-[#452103] dark:bg-[#141B41]"
+                                    ? "border-[#177E89] bg-[#177E89]/5"
+                                    : "border-[#E2D7C8] bg-white dark:border-[#452103] dark:bg-[#141B41]"
                                     }`}
                             >
                                 <p className="font-semibold text-[#141B41] dark:text-slate-50 mb-1">
@@ -630,8 +630,8 @@ export default function NewProjectPage() {
                                 type="button"
                                 onClick={() => setIntakeMethod("ManualTimeline")}
                                 className={`text-left rounded-2xl border px-3 py-3 ${intakeMethod === "ManualTimeline"
-                                        ? "border-[#177E89] bg-[#177E89]/5"
-                                        : "border-[#E2D7C8] bg-white dark:border-[#452103] dark:bg-[#141B41]"
+                                    ? "border-[#177E89] bg-[#177E89]/5"
+                                    : "border-[#E2D7C8] bg-white dark:border-[#452103] dark:bg-[#141B41]"
                                     }`}
                             >
                                 <p className="font-semibold text-[#141B41] dark:text-slate-50 mb-1">
