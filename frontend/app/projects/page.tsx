@@ -267,8 +267,8 @@ export default function ProjectsPage() {
                                                         </div>
                                                         <div className="shrink-0">
                                                             <ProjectWeatherBadge
-                                                                lat={(p as any).latitude ?? 34.1015}
-                                                                lon={(p as any).longitude ?? -84.5194}
+                                                                lat={(p as any).latitude ?? null}
+                                                                lon={(p as any).longitude ?? null}
                                                             />
                                                         </div>
                                                     </div>

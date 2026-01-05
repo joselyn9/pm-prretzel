@@ -13,6 +13,7 @@ import {
     type ProjectSummary,
     type ActivityCompletion,
 } from "@/app/lib/apiClient";
+import { projectShutdown } from "next/dist/build/swc/generated-native";
 
 type Role =
     | "ProjectManager"
@@ -39,6 +40,9 @@ type ProjectWithDates = ProjectSummary & {
     end_date?: string | null;
     completion_date?: string | null;
     scheduled_date?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    is_owner?: boolean;
 
     project_type?: string | null;
     type?: string | null;
@@ -696,7 +700,10 @@ export default function DashboardPage() {
 
                         {/* Weather (pollen color) */}
                         <div className="flex flex-col items-end gap-2 text-[#FFC857]">
-                            <ProjectWeatherBadge lat={34.1015} lon={-84.5194} />
+                            <ProjectWeatherBadge
+                                lat={projects[0]?.latitude ?? null}
+                                lon={projects[0]?.longitude ?? null}
+                            />
                         </div>
                     </div>
 

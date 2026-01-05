@@ -1,26 +1,21 @@
 # migrations/env.py
 from __future__ import annotations
 
+import os
 from logging.config import fileConfig
-from typing import Optional
+from typing import cast
 
 from alembic import context
-from sqlalchemy.engine import Connection
+from alembic.config import Config
+from sqlalchemy import engine_from_config, pool
 
-# Make sure this import path matches your app layout
-from app.database import Base, engine  # ← your SQLAlchemy Base + Engine
-from app import models
+from app.database import Base, engine  # your SQLAlchemy Base + Engine
+from app import models  # noqa: F401  (ensures models are imported/registered)
 
-# ---------- ALEMBIC CONFIG ----------
+# ---- Alembic config ----
+config = cast(Config, context.config)
 
-# Alembic Config object, provides access to values in alembic.ini
-config = context.config  # type: ignore[attr-defined]
-
-# If you want Alembic to use the same URL as your engine, set it here
-if config is not None:
-    config.set_main_option("sqlalchemy.url", str(engine.url))
-
-# Interpret the config file for logging
+# Logging
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
@@ -28,50 +23,75 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
-# ---------- OFFLINE MIGRATIONS ----------
+def _normalize_db_url(url: str) -> str:
+    """
+    Railway (and some providers) sometimes provide postgres:// URLs.
+    SQLAlchemy expects postgresql:// (or postgresql+psycopg2://).
+    """
+    if url.startswith("postgres://"):
+        return "postgresql://" + url[len("postgres://") :]
+    return url
+
+
+def get_url() -> str:
+    """
+    Prefer DATABASE_URL from the environment (Railway-friendly),
+    otherwise fall back to alembic.ini, otherwise fall back to app engine url.
+    """
+    env_url = os.getenv("DATABASE_URL")
+    if env_url:
+        return _normalize_db_url(env_url)
+
+    ini_url = config.get_main_option("sqlalchemy.url")
+    if ini_url:
+        return _normalize_db_url(ini_url)
+
+    return _normalize_db_url(str(engine.url))
+
 
 def run_migrations_offline() -> None:
-    """Run migrations in 'offline' mode.
-
-    This configures the context with just a URL and not an Engine.
-    """
-    url: Optional[str] = (
-        config.get_main_option("sqlalchemy.url") if config is not None else None
-    )
-    if not url:
-        url = str(engine.url)
+    url = get_url()
 
     context.configure(  # type: ignore[attr-defined]
         url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
+        compare_type=True,
     )
 
     with context.begin_transaction():  # type: ignore[attr-defined]
         context.run_migrations()  # type: ignore[attr-defined]
 
 
-# ---------- ONLINE MIGRATIONS ----------
-
 def run_migrations_online() -> None:
-    """Run migrations in 'online' mode.
-
-    Uses your existing SQLAlchemy Engine.
     """
-    connectable = engine
+    Online migrations: build an Engine from the resolved URL so we can
+    target Railway by setting DATABASE_URL.
+    """
+    url = get_url()
+
+    configuration = config.get_section(config.config_ini_section) or {}
+    configuration = dict(configuration)
+    configuration["sqlalchemy.url"] = url
+
+    connectable = engine_from_config(
+        configuration,
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+        future=True,
+    )
 
     with connectable.connect() as connection:  # type: ignore[call-arg]
         context.configure(  # type: ignore[attr-defined]
             connection=connection,
             target_metadata=target_metadata,
+            compare_type=True,
         )
 
         with context.begin_transaction():  # type: ignore[attr-defined]
             context.run_migrations()  # type: ignore[attr-defined]
 
-
-# ---------- ENTRY POINT ----------
 
 if context.is_offline_mode():  # type: ignore[attr-defined]
     run_migrations_offline()

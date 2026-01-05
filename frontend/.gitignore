@@ -9,6 +9,7 @@
 !.yarn/plugins
 !.yarn/releases
 !.yarn/versions
+dist/
 
 # testing
 /coverage
@@ -16,6 +17,7 @@
 # next.js
 /.next/
 /out/
+.next/
 
 # production
 /build
@@ -43,6 +45,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-.vercel
+# Local DB / scripts
+db/
 
-.next
+# Python
+__pycache__/
+*.pyc
