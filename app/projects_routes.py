@@ -784,7 +784,7 @@ def create_activity_schedule(
     )
 
     # optional: update progress immediately on schedule create
-    progress = compute_project_progress_percent(project_id, db)
+    progress = compute_project_progress_percent(db, project_id)
     update_project_progress_fields(project, progress)
 
     db.commit()
@@ -874,7 +874,7 @@ def update_activity_schedule(
 
     # update project progress (optional but recommended)
     if project:
-        progress = compute_project_progress_percent(project_id, db)
+        progress = compute_project_progress_percent(db, project_id)
         update_project_progress_fields(project, progress)
 
     db.commit()
