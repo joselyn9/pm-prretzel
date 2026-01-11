@@ -108,7 +108,7 @@ def update_project_progress_fields(db: Session, project_id: UUID) -> float:
 
     return progress
 
-def compute_project_progress_percent(project_id: UUID, db: Session) -> float:
+def compute_project_progress_percent(db: Session,project_id: UUID) -> float:
     """
     Weighted schedule progress:
       COMPLETED = 1.0
