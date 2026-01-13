@@ -5,6 +5,7 @@ import {
     LANGUAGE_OPTIONS,
     type LanguageCode,
 } from "@/app/lib/apiClient";
+import { API_BASE_URL } from '@/app/lib/config';
 
 type ChatMessage = {
     id: string;
@@ -19,8 +20,6 @@ type ApiChatBody = {
     projectId: string | null;
 };
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
-if (!API_BASE_URL) throw new Error("NEXT_PUBLIC_API_BASE_URL not set!");
 
 function formatTime(d: Date) {
     return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });

@@ -45,8 +45,17 @@ print("Pretzel GOOGLE_CLIENT_ID:", GOOGLE_CLIENT_ID)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
+        # Local development
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        
+        # Railway Dev environment (when you create it)
+        "https://project-pretzel-dev.up.railway.app",
+        
+        # Railway Production environment
+        "https://project-pretzel-production.up.railway.app",
+        
+        # Vercel deployments (if using)
         "https://*.vercel.app", 
         "https://project-pretzel.vercel.app",  
         "https://project-pretzel-*.vercel.app",

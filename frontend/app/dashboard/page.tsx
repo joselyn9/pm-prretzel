@@ -13,7 +13,9 @@ import {
     type ProjectSummary,
     type ActivityCompletion,
 } from "@/app/lib/apiClient";
+import { API_BASE_URL } from "@/app/lib/config";
 import { projectShutdown } from "next/dist/build/swc/generated-native";
+
 
 type Role =
     | "ProjectManager"
@@ -77,7 +79,7 @@ interface PendingCompletionWithDetails extends ActivityCompletion {
 
 // 🔧 TEMP: hard-coded user until wired to real auth / API for roles/permissions
 const mockCurrentUser: CurrentUser = {
-    name: "Alex Carter",
+    name: "User",
     role: "ProjectManager",
     permissions: {
         canCreateProject: true,
@@ -264,6 +266,7 @@ export default function DashboardPage() {
     const { permissions } = baseUser;
     const isPM = baseUser.role === "ProjectManager";
     const router = useRouter();
+    const apiBase = API_BASE_URL;
 
     const [userName, setUserName] = useState<string>(baseUser.name);
     const [projects, setProjects] = useState<ProjectWithDates[]>([]);
@@ -300,8 +303,7 @@ export default function DashboardPage() {
 
         async function loadUser() {
             try {
-                const apiBase =
-                    process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://project-pretzel-production.up.railway.app";
+                const apiBase = API_BASE_URL;
                 const token = getToken();
                 if (!token) return;
 
@@ -426,9 +428,7 @@ export default function DashboardPage() {
 
         async function loadActivity() {
             try {
-                const apiBase =
-                    process.env.NEXT_PUBLIC_API_BASE_URL ?? "https://project-pretzel-production.up.railway.app";
-
+                const apiBase = API_BASE_URL;
                 const res = await fetch(`${apiBase}/api/activity/recent`, {
                     headers: { Authorization: `Bearer ${token}` },
                 });
@@ -914,8 +914,8 @@ export default function DashboardPage() {
                                 )}
                             </div>
 
-                            {/* RIGHT: calendar */}
-                            <div className="flex flex-col gap-2">
+                            {/* RIGHT: calendar - Remove border on mobile for more space */}
+                            <div className="flex flex-col gap-2 md:rounded-2xl md:border-2 md:border-[#E2D7C8] md:bg-white md:p-3 md:dark:border-[#452103] md:dark:bg-[#141B41]">
                                 <div className="grid grid-cols-7 gap-1 text-[10px] text-slate-500 dark:text-slate-400">
                                     <div>Sun</div>
                                     <div>Mon</div>
@@ -1010,7 +1010,6 @@ export default function DashboardPage() {
                         </div>
                     </div>
 
-                    {/* CARD 2: Active projects */}
                     {/* CARD 2: Active projects */}
                     <div
                         ref={addMainCardRef}

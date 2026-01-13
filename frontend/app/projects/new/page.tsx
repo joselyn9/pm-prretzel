@@ -2,6 +2,7 @@
 "use client";
 
 import { getToken } from "@/app/lib/apiClient";
+import { API_BASE_URL } from '@/app/lib/config';
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -71,9 +72,6 @@ export default function NewProjectPage() {
     const [zoningPrecheck, setZoningPrecheck] = useState<ZoningPrecheck>({
         status: "pending",
     });
-
-    const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
-    if (!API_BASE_URL) throw new Error("NEXT_PUBLIC_API_BASE_URL not set!");
 
     // Build the single intake JSON document
     const buildIntakeDocument = (): ProjectIntake => {

@@ -1,12 +1,21 @@
 // frontend/app/lib/apiClient.ts
 
 import { start } from "repl";
+import { API_BASE_URL, isDevelopment, ENVIRONMENT } from './config';
 
-//const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
-const API_BASE_URL = "https://project-pretzel-production.up.railway.app";
-if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_BASE_URL environment variable is not set!");
+// Log API configuration
+if (isDevelopment && typeof window !== 'undefined') {
+    console.log('API Client initialized:', {
+        environment: ENVIRONMENT,
+        baseUrl: API_BASE_URL
+    });
 }
+
+if (!API_BASE_URL) {
+    throw new Error("API_BASE_URL could not be determined!");
+}
+
+export { API_BASE_URL };
 /* -------------------------------------------------------------------------- */
 /*                                  AUTH TYPES                                */
 /* -------------------------------------------------------------------------- */
@@ -852,6 +861,35 @@ export async function fetchProjectMembers(
     );
 }
 
+export async function deleteProject(projectId: string): Promise<void> {
+    const token = getToken();
+    if (!token) {
+        throw new Error("Not authenticated");
+    }
+
+    const url = `${API_BASE_URL}/api/projects/${projectId}`;
+    const response = await fetch(url, {
+        method: "DELETE",
+        headers: {
+            Authorization: `Bearer ${token}`,
+        },
+    });
+
+    if (!response.ok) {
+        let errorMessage = "Failed to delete project";
+        try {
+            const errorData = await response.json();
+            errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+            // If JSON parsing fails, use status text
+            errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+    }
+
+    // 204 No Content - no body to parse
+    return;
+}
 /* -------------------------------------------------------------------------- */
 /*                        PROJECT ASSISTANT (PER PROJECT)                     */
 /* -------------------------------------------------------------------------- */

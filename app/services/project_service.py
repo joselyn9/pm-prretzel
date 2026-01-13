@@ -69,7 +69,7 @@ def get_member_and_role(
         raise HTTPException(status_code=403, detail="You are not a member of this project.")
     return row[0], row[1]
 
-def update_project_progress_fields(db: Session, project_id: UUID) -> float:
+def update_project_progress_fields(db: Session, project_id: str, progress: dict):
     """
     Recalculates project progress based on ActivitySchedules and persists it on Project
     if the Project model has a progress field.
@@ -343,3 +343,49 @@ def check_out_activity(db: Session, project_id: str, activity_schedule_id: str, 
     db.commit()
     db.refresh(row)
     return row
+
+def delete_project(
+    db: Session, 
+    project_id: UUID, 
+    user_id: UUID
+) -> None:
+    """
+    Delete a project. Only the project owner can delete.
+    
+    Args:
+        db: Database session
+        project_id: UUID of the project to delete
+        user_id: UUID of the user attempting deletion
+        
+    Raises:
+        HTTPException: If project not found, user not authorized, or user not owner
+    """
+    # Get the project
+    project = db.query(models.Project).filter(models.Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Project not found")
+    
+    # Verify the user is a member and get their role
+    member, role = get_member_and_role(db, project_id, user_id)
+    
+    # Only PROJECT_OWNER can delete
+    if not role or role.key != "PROJECT_OWNER":
+        raise HTTPException(
+            status_code=403, 
+            detail="Only the project owner can delete this project"
+        )
+    
+    # Log the deletion
+    log_action(
+        db=db,
+        user_id=user_id,
+        action="delete",
+        entity_type="project",
+        entity_id=project_id,
+        project_id=project_id,
+        metadata={"project_name": project.name},
+    )
+    
+    # Delete the project
+    db.delete(project)
+    db.commit()

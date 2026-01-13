@@ -127,30 +127,29 @@ function ConfirmDialog({
     if (!state.open) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 px-4">
             <div className="w-full max-w-md rounded-2xl bg-white p-4 shadow-xl dark:bg-[#141B41] border border-[#E2D7C8] dark:border-[#452103]">
-                <div className="mb-2">
-                    <p className="text-[10px] uppercase tracking-[0.25em] text-slate-500 dark:text-slate-400">
-                        Confirm
-                    </p>
-                    <h3 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
+                {/* 🆕 Centered, larger title */}
+                <div className="mb-4 text-center">
+                    <h3 className="text-lg font-semibold text-[#141B41] dark:text-slate-50">
                         {state.title}
                     </h3>
                 </div>
 
-                <p className="text-[12px] text-slate-700 dark:text-slate-200">
+                <p className="text-[12px] text-slate-700 dark:text-slate-200 text-center">
                     {state.message}
                 </p>
 
-                <div className="mt-4 flex justify-end gap-2">
+                {/* 🆕 Updated button styling - Cancel left, Delete right */}
+                <div className="mt-4 flex justify-between gap-2">
                     <button
                         type="button"
                         onClick={onClose}
                         className="
-              rounded-full px-3 py-1.5 text-[11px]
-              border border-[#E2D7C8] text-[#141B41] bg-white hover:bg-[#FDFBF7]
-              dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-100 dark:hover:bg-[#141B41]/80
-            "
+                            rounded-full px-4 py-2 text-sm
+                            bg-[#177E89] text-white hover:bg-[#145c65]
+                            dark:bg-[#177E89] dark:text-white dark:hover:bg-[#145c65]
+                        "
                     >
                         {state.cancelText ?? "Cancel"}
                     </button>
@@ -164,15 +163,13 @@ function ConfirmDialog({
                                 onClose();
                             }
                         }}
-                        className={`
-              rounded-full px-3 py-1.5 text-[11px] font-semibold
-              ${state.danger
-                                ? "bg-[#FC814A] text-white hover:bg-[#e96f3f]"
-                                : "bg-[#177E89] text-white hover:bg-[#145c65]"}
-              disabled:opacity-50 disabled:cursor-not-allowed
-            `}
+                        className="
+                            rounded-full px-4 py-2 text-sm font-semibold
+                            bg-[#DC2626] text-white hover:bg-[#B91C1C]
+                            disabled:opacity-50 disabled:cursor-not-allowed
+                        "
                     >
-                        {state.confirmText ?? (state.danger ? "Delete" : "Confirm")}
+                        {state.danger ? "Delete" : (state.confirmText ?? "Confirm")}
                     </button>
                 </div>
             </div>
@@ -290,6 +287,9 @@ export default function ProjectOverviewPage() {
     const [activities, setActivities] = useState<Activity[]>([]);
     const [activitiesLoading, setActivitiesLoading] = useState(false);
     const [activitiesError, setActivitiesError] = useState<string | null>(null);
+    const [showInviteDialog, setShowInviteDialog] = useState(false);
+    const [inviteCopied, setInviteCopied] = useState(false);
+    const [pendingActivityAssignments, setPendingActivityAssignments] = useState<Record<string, number | null>>({});
 
     // Catalog
     const [catalog, setCatalog] = useState<CatalogActivity[]>([]);
@@ -319,12 +319,14 @@ export default function ProjectOverviewPage() {
     const [editEndDate, setEditEndDate] = useState<string>("");
     const [projectEditError, setProjectEditError] = useState<string | null>(null);
     const [projectSaving, setProjectSaving] = useState(false);
+    const [editStartDate, setEditStartDate] = useState<string>("");
 
     // Members
     const [isEditingMembers, setIsEditingMembers] = useState(false);
     const [savingMemberId, setSavingMemberId] = useState<number | null>(null);
     const [membersError, setMembersError] = useState<string | null>(null);
     const [inviteLink, setInviteLink] = useState<string | null>(null);
+    const [showApprovalsDialog, setShowApprovalsDialog] = useState(false);
 
     // Activity invite modal
     const [showActivityInviteModal, setShowActivityInviteModal] = useState(false);
@@ -462,6 +464,12 @@ export default function ProjectOverviewPage() {
             null;
 
         return toDateOrNull(raw ? String(raw) : null);
+    }
+
+    // 🆕 QR Code generation helper
+    function generateQRCode(text: string): string {
+        // Using a simple QR code API service
+        return `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(text)}`;
     }
 
     function getActivityScheduledEnd(activity: Activity | null | undefined): Date | null {
@@ -1287,6 +1295,9 @@ export default function ProjectOverviewPage() {
         setEditPostalCode(project.postal_code ?? "");
         setEditProjectType((project.project_type as ProjectType | null) ?? "");
 
+        const start = (project as any).start_date ?? (project as any).actual_start_date ?? null;
+        setEditStartDate(start ? String(start).slice(0, 10) : "");
+
         const end = (project as any).expected_end_date ?? project.end_date ?? null;
         setEditEndDate(end ? String(end).slice(0, 10) : "");
 
@@ -1323,6 +1334,7 @@ export default function ProjectOverviewPage() {
                 state: editState.trim() || null,
                 postal_code: editPostalCode.trim() || null,
                 project_type: editProjectType || null,
+                start_date: editStartDate || null,
                 end_date: editEndDate || null,
                 expected_end_date: editEndDate || null,
             };
@@ -1341,8 +1353,64 @@ export default function ProjectOverviewPage() {
         }
     }
 
+    async function handleDeleteProject() {
+        if (!projectId) return;
+        if (!canManageTeam) return;
+
+        setConfirm({
+            open: true,
+            kind: "activity",  // reusing the kind type
+            title: "Delete Project?",
+            message: `Are you sure you want to delete "${project?.project_name || 'this project'}"? This action cannot be undone. All project data, activities, and documents will be permanently deleted.`,
+            confirmText: "Delete Project",
+            cancelText: "Cancel",
+            danger: true,
+            onConfirm: async () => {
+                try {
+                    setProjectSaving(true);
+                    setProjectEditError(null);
+
+                    // Call delete project API
+                    const token = getToken();
+                    if (!token) throw new Error("Not authenticated");
+
+                    const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}`, {
+                        method: "DELETE",
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                        },
+                    });
+
+                    if (!res.ok) {
+                        const err = await res.json().catch(() => ({ detail: "Failed to delete project" }));
+                        throw new Error(err.detail || "Failed to delete project");
+                    }
+
+                    // Redirect to projects list
+                    router.push("/projects");
+                } catch (err: any) {
+                    console.error("Failed to delete project", err);
+                    setProjectEditError(err?.message ?? "Failed to delete project.");
+                    setProjectSaving(false);
+                }
+            },
+        });
+    }
+
     // ---------- MEMBERS ----------
     async function handleChangeMemberRole(m: ProjectMemberDetail, roleKey: ProjectRoleKey) {
+        // Prevent owner from changing their own role to non-owner unless another owner exists
+        if (m.key === "PROJECT_OWNER" && roleKey !== "PROJECT_OWNER") {
+            const otherOwners = members.filter(
+                (member) => member.key === "PROJECT_OWNER" && member.membership_id !== m.membership_id
+            );
+
+            if (otherOwners.length === 0) {
+                alert("You must assign another team member as Owner before changing your role.");
+                return;
+            }
+        }
+
         try {
             setMembersError(null);
             setSavingMemberId(m.membership_id);
@@ -1372,13 +1440,10 @@ export default function ProjectOverviewPage() {
     function handleGenerateInvite() {
         if (typeof window === "undefined") return;
         const base = process.env.NEXT_PUBLIC_APP_URL ?? window.location.origin;
-
         const link = `${base}/register?mode=member&projectId=${encodeURIComponent(projectId)}`;
         setInviteLink(link);
-
-        if (navigator?.clipboard?.writeText) {
-            navigator.clipboard.writeText(link).catch(() => { });
-        }
+        setInviteCopied(false);
+        setShowInviteDialog(true);
     }
 
     function requestRemoveTeamMember(m: ProjectMemberDetail) {
@@ -1419,12 +1484,46 @@ export default function ProjectOverviewPage() {
         setSelectedAssignActivityId(activityId ?? activities[0]?.id ?? null);
         setSelectedAssignMemberId(null);
         setAssignSubmitting(false);
+        setPendingActivityAssignments({});  // 🆕 Reset pending assignments
         setShowAssignDialog(true);
     }
 
     function closeAssignDialog() {
         if (assignSubmitting) return;
         setShowAssignDialog(false);
+        setPendingActivityAssignments({});  // 🆕 Clear pending assignments
+    }
+
+    async function handleAssignActivitiesOnDone() {
+        const assignmentEntries = Object.entries(pendingActivityAssignments).filter(
+            ([_, memberId]) => memberId !== null
+        );
+
+        if (assignmentEntries.length === 0) {
+            closeAssignDialog();
+            return;
+        }
+
+        try {
+            setAssignSubmitting(true);
+
+            for (const [activityId, memberId] of assignmentEntries) {
+                if (memberId) {
+                    await assignActivityToMember(projectId, activityId, {
+                        membership_id: memberId,
+                    });
+                }
+            }
+
+            await refreshActivities();
+            setPendingActivityAssignments({});
+            closeAssignDialog();
+        } catch (err: any) {
+            console.error(err);
+            alert(err?.message ?? "Failed to assign activities.");
+        } finally {
+            setAssignSubmitting(false);
+        }
     }
 
     async function handleAssignActivityConfirm() {
@@ -1475,11 +1574,11 @@ export default function ProjectOverviewPage() {
         setActivityInviteCopied(false);
     }
 
-    function handleCopyActivityInvite() {
-        if (!activityInviteLink || typeof navigator === "undefined") return;
+    function handleCopyInvite() {
+        if (!inviteLink || typeof navigator === "undefined") return;
         navigator.clipboard
-            .writeText(activityInviteLink)
-            .then(() => setActivityInviteCopied(true))
+            .writeText(inviteLink)
+            .then(() => setInviteCopied(true))
             .catch(() => { });
     }
 
@@ -1667,56 +1766,51 @@ export default function ProjectOverviewPage() {
                                 {/* Project details */}
                                 <section
                                     className="
-                  rounded-2xl p-4 shadow-sm
-                  border border-[#E2D7C8] bg-white
-                  dark:border-[#452103] dark:bg-[#141B41]/95
-                "
+        rounded-2xl p-4 shadow-sm
+        border border-[#E2D7C8] bg-white
+        dark:border-[#452103] dark:bg-[#141B41]/95
+    "
                                 >
                                     <div className="flex items-center justify-between mb-3">
-                                        <h2 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
-                                            PROJECT DETAILS
-                                        </h2>
+                                        <div className="flex items-center gap-2">
+                                            <h2 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
+                                                PROJECT DETAILS
+                                            </h2>
+
+                                            {/* 🆕 Status badge moved next to header */}
+                                            <span
+                                                className="
+                    inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium
+                    bg-[#177E89]/10 text-[#177E89] border border-[#177E89]/40
+                    dark:bg-[#177E89]/15 dark:text-[#FFC857] dark:border-[#FFC857]/40
+                "
+                                            >
+                                                {project?.status ?? "unknown"}
+                                            </span>
+                                        </div>
 
                                         {canManageTeam ? (
                                             <button
                                                 type="button"
                                                 onClick={handleOpenProjectSettings}
                                                 className="
-                        rounded-full px-3 py-1 text-[11px]
-                        bg-[#177E89] text-white hover:bg-[#145c65]
-                        dark:bg-[#177E89] dark:text-white
-                      "
+                    rounded-full px-3 py-1 text-[11px]
+                    bg-[#177E89] text-white hover:bg-[#145c65]
+                    dark:bg-[#177E89] dark:text-white
+                "
                                             >
                                                 Edit
                                             </button>
                                         ) : null}
                                     </div>
 
-                                    {/* 2 Column Layout */}
+                                    {/* 2 Column Layout - STATUS SECTION REMOVED */}
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        {/* Left Column: Status & Details */}
+                                        {/* Left Column: Details only (STATUS removed) */}
                                         <div className="space-y-3">
                                             <div>
                                                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                                                    STATUS
-                                                </p>
-                                                <span
-                                                    className="
-                          inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium
-                          bg-[#177E89]/10 text-[#177E89] border border-[#177E89]/40
-                          dark:bg-[#177E89]/15 dark:text-[#FFC857] dark:border-[#FFC857]/40
-                        "
-                                                >
-                                                    {project?.status ?? "unknown"}
-                                                </span>
-                                            </div>
-
-                                            <div>
-                                                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
-                                                    DETAILS
-                                                </p>
-                                                <p className="text-sm text-slate-700 dark:text-slate-200">
-                                                    {project?.description || "No description has been added yet."}
+                                                    {project?.description || "No Project Details"}
                                                 </p>
                                             </div>
                                         </div>
@@ -1747,24 +1841,24 @@ export default function ProjectOverviewPage() {
                                                 if (!fullAddress) return null;
 
                                                 return (
-                                                    <p className="text-slate-600 dark:text-slate-400">
-                                                        Address:{" "}
-                                                        <span className="font-mono text-xs break-all">{fullAddress}</span>
+                                                    <p className="font-medium">
+                                                        ADDRESS:{" "}
+                                                        <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">{fullAddress}</span>
                                                     </p>
                                                 );
                                             })()}
 
                                             {project?.project_type && (
-                                                <p className="text-slate-600 dark:text-slate-400">
-                                                    Project Type:{" "}
-                                                    <span className="font-medium">{project.project_type}</span>
+                                                <p className="font-medium">
+                                                    PROJECT TYPE:{" "}
+                                                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">{project.project_type}</span>
                                                 </p>
                                             )}
 
                                             {displayEndDate && (
-                                                <p className="text-slate-600 dark:text-slate-400">
-                                                    End Date:{" "}
-                                                    <span className="font-medium">
+                                                <p className="font-medium">
+                                                    END DATE:{" "}
+                                                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">
                                                         {new Date(displayEndDate).toLocaleDateString()}
                                                     </span>
                                                 </p>
@@ -1925,445 +2019,358 @@ export default function ProjectOverviewPage() {
                                 </section>
 
                                 {/* ✅ MY WORK — revamped to pop + centered big coral Start + 3-step check-in flow */}
-                                <section
-                                    className="
+                                {myAssignedActivities.length > 0 && (
+                                    <section
+                                        className="
                                         rounded-3xl p-5 shadow-xl
                                         border-2 border-[#FC814A]/35 bg-white
                                         dark:border-2 dark:border-[#FC814A]/40 dark:bg-[#141B41]/95
                                       "
-                                >
-                                    <div className="flex items-start justify-between gap-3 mb-4">
-                                        <div>
-                                            <h2 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
-                                                MY WORK
-                                            </h2>
-                                            <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                                                Activities assigned to you. Check in on site → post progress → check out.
-                                            </p>
-                                        </div>
+                                    >
+                                        <div className="flex items-start justify-between gap-3 mb-4">
+                                            <div>
+                                                <h2 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
+                                                    MY WORK
+                                                </h2>
+                                                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                                                    Activities assigned to you. Check in on site → post progress → check out.
+                                                </p>
+                                            </div>
 
-                                        {/* little "heartbeat" cue if any activity is currently checked in */}
-                                        {myAssignedActivities.some((a) => {
-                                            const s = getWorkState(a.id);
-                                            return s === "CHECKED_IN" || s === "PROGRESS_POSTED";
-                                        }) ? (
-                                            <span
-                                                className="
+                                            {/* little "heartbeat" cue if any activity is currently checked in */}
+                                            {myAssignedActivities.some((a) => {
+                                                const s = getWorkState(a.id);
+                                                return s === "CHECKED_IN" || s === "PROGRESS_POSTED";
+                                            }) ? (
+                                                <span
+                                                    className="
                                                   inline-flex items-center gap-2
                                                   rounded-full px-3 py-1
                                                   text-[11px] font-semibold
                                                   bg-emerald-50 text-emerald-700 border border-emerald-200
                                                   dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-700/40
                                                 "
-                                                title="You are currently active on site"
-                                            >
-                                                <span className="relative flex h-2 w-2">
-                                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />
-                                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                                                    title="You are currently active on site"
+                                                >
+                                                    <span className="relative flex h-2 w-2">
+                                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />
+                                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                                                    </span>
+                                                    Active
                                                 </span>
-                                                Active
-                                            </span>
-                                        ) : null}
-                                    </div>
+                                            ) : null}
+                                        </div>
 
-                                    {activitiesLoading ? (
-                                        <p className="text-xs text-slate-600 dark:text-slate-400">
-                                            Loading your work…
-                                        </p>
-                                    ) : myAssignedActivities.length === 0 ? (
-                                        <p className="text-sm text-slate-600 dark:text-slate-400">
-                                            You don't have any assigned activities yet.
-                                        </p>
-                                    ) : (
-                                        <ul className="space-y-3">
-                                            {myAssignedActivities.map((a) => {
-                                                const scheduled = getActivityScheduledStart(a);
-                                                const scheduledLabel = scheduled
-                                                    ? scheduled.toLocaleDateString()
-                                                    : "No date set";
+                                        {activitiesLoading ? (
+                                            <p className="text-xs text-slate-600 dark:text-slate-400">
+                                                Loading your work…
+                                            </p>
+                                        ) : myAssignedActivities.length === 0 ? (
+                                            <p className="text-sm text-slate-600 dark:text-slate-400">
+                                                You don't have any assigned activities yet.
+                                            </p>
+                                        ) : (
+                                            <ul className="space-y-3">
+                                                {myAssignedActivities.map((a) => {
+                                                    const scheduled = getActivityScheduledStart(a);
+                                                    const scheduledLabel = scheduled
+                                                        ? scheduled.toLocaleDateString()
+                                                        : "No date set";
 
-                                                const actual = getActivityActualStart(a);
-                                                const hasStarted = Boolean(actual);
+                                                    const actual = getActivityActualStart(a);
+                                                    const hasStarted = Boolean(actual);
 
-                                                // ✅ Check if pending completion
-                                                const isPending = isPendingCompletion(a);
+                                                    // ✅ Check if pending completion
+                                                    const isPending = isPendingCompletion(a);
 
-                                                const tooEarlyForThis =
-                                                    !!scheduled && !isOnOrAfter(now, scheduled) && !hasStarted;
+                                                    const tooEarlyForThis =
+                                                        !!scheduled && !isOnOrAfter(now, scheduled) && !hasStarted;
 
-                                                const canStartThis =
-                                                    !!scheduled && isOnOrAfter(now, scheduled) && !hasStarted;
+                                                    const canStartThis =
+                                                        !!scheduled && isOnOrAfter(now, scheduled) && !hasStarted;
 
-                                                const wf = getWorkState(a.id);
-                                                const busy = isWorkBusy(a.id);
+                                                    const wf = getWorkState(a.id);
+                                                    const busy = isWorkBusy(a.id);
 
-                                                // ✅ Only show workflow buttons when NOT pending
-                                                const showDailyCheckIn = hasStarted && wf === "IDLE" && !isPending;
-                                                const showPostProgress = hasStarted && wf === "CHECKED_IN" && !isPending;
-                                                const showCheckout = hasStarted && wf === "PROGRESS_POSTED" && !isPending;
+                                                    // ✅ Only show workflow buttons when NOT pending
+                                                    const showDailyCheckIn = hasStarted && wf === "IDLE" && !isPending;
+                                                    const showPostProgress = hasStarted && wf === "CHECKED_IN" && !isPending;
+                                                    const showCheckout = hasStarted && wf === "PROGRESS_POSTED" && !isPending;
 
-                                                return (
-                                                    <li
-                                                        key={a.id}
-                                                        className="
-                rounded-2xl border border-[#E2D7C8] bg-white
-                px-4 py-4
-                dark:border-[#452103] dark:bg-[#141B41]
-            "
-                                                    >
-                                                        <div className="flex items-start justify-between gap-3">
-                                                            <div className="min-w-0">
-                                                                <div className="flex items-center gap-2">
-                                                                    {/* active dot */}
-                                                                    {(() => {
-                                                                        const active = wf === "CHECKED_IN" || wf === "PROGRESS_POSTED";
-                                                                        return active ? (
-                                                                            <span
-                                                                                className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"
-                                                                                title="Active on site"
-                                                                            />
-                                                                        ) : (
-                                                                            <span className="inline-flex h-2.5 w-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
-                                                                        );
-                                                                    })()}
+                                                    return (
+                                                        <li
+                                                            key={a.id}
+                                                            className="
+                                                                        rounded-2xl border border-[#E2D7C8] bg-white
+                                                                        px-4 py-4
+                                                                        dark:border-[#452103] dark:bg-[#141B41]
+                                                                    "
+                                                        >
+                                                            <div className="flex items-start justify-between gap-3">
+                                                                <div className="min-w-0">
+                                                                    <div className="flex items-center gap-2">
+                                                                        {/* active dot */}
+                                                                        {(() => {
+                                                                            const active = wf === "CHECKED_IN" || wf === "PROGRESS_POSTED";
+                                                                            return active ? (
+                                                                                <span
+                                                                                    className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"
+                                                                                    title="Active on site"
+                                                                                />
+                                                                            ) : (
+                                                                                <span className="inline-flex h-2.5 w-2.5 rounded-full bg-slate-200 dark:bg-slate-700" />
+                                                                            );
+                                                                        })()}
 
-                                                                    <p className="font-semibold text-[#141B41] dark:text-slate-50 truncate">
-                                                                        {a.title}
+                                                                        <p className="font-semibold text-[#141B41] dark:text-slate-50 truncate">
+                                                                            {a.title}
+                                                                        </p>
+                                                                    </div>
+
+                                                                    <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                                                                        Scheduled: {scheduledLabel}
                                                                     </p>
+
+                                                                    {tooEarlyForThis && scheduled ? (
+                                                                        <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-400">
+                                                                            Not yet — opens{" "}
+                                                                            <span className="font-medium">
+                                                                                {scheduled.toLocaleString()}
+                                                                            </span>
+                                                                            .
+                                                                        </p>
+                                                                    ) : null}
+
+                                                                    {hasStarted && actual && !isPending ? (
+                                                                        <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-400">
+                                                                            Started:{" "}
+                                                                            <span className="font-medium">
+                                                                                {actual.toLocaleString()}
+                                                                            </span>
+                                                                        </p>
+                                                                    ) : null}
                                                                 </div>
 
-                                                                <p className="mt-1 text-[11px] text-slate-600 dark:text-slate-400">
-                                                                    Scheduled: {scheduledLabel}
-                                                                </p>
+                                                                {/* Right-side "End Task" and Status */}
+                                                                <div className="shrink-0 flex flex-col items-end gap-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleEndTask(a)}
+                                                                        disabled={isPending}
+                                                                        className="
+                                                                                rounded-full px-3 py-1 text-[11px] font-semibold
+                                                                                border border-[#FC814A] text-[#FC814A] bg-white
+                                                                                hover:bg-[#FC814A]/10
+                                                                                disabled:opacity-50 disabled:cursor-not-allowed
+                                                                                dark:bg-[#141B41] dark:hover:bg-[#FC814A]/10
+                                                                            "
+                                                                        title={isPending ? "Completion already submitted" : "Complete this activity"}
+                                                                    >
+                                                                        End Task
+                                                                    </button>
 
-                                                                {tooEarlyForThis && scheduled ? (
-                                                                    <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-400">
-                                                                        Not yet — opens{" "}
-                                                                        <span className="font-medium">
-                                                                            {scheduled.toLocaleString()}
-                                                                        </span>
-                                                                        .
-                                                                    </p>
-                                                                ) : null}
-
-                                                                {hasStarted && actual && !isPending ? (
-                                                                    <p className="mt-2 text-[11px] text-slate-600 dark:text-slate-400">
-                                                                        Started:{" "}
-                                                                        <span className="font-medium">
-                                                                            {actual.toLocaleString()}
-                                                                        </span>
-                                                                    </p>
-                                                                ) : null}
-                                                            </div>
-
-                                                            {/* Right-side "End Task" and Status */}
-                                                            <div className="shrink-0 flex flex-col items-end gap-2">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleEndTask(a)}
-                                                                    disabled={isPending}
-                                                                    className="
-                            rounded-full px-3 py-1 text-[11px] font-semibold
-                            border border-[#FC814A] text-[#FC814A] bg-white
-                            hover:bg-[#FC814A]/10
-                            disabled:opacity-50 disabled:cursor-not-allowed
-                            dark:bg-[#141B41] dark:hover:bg-[#FC814A]/10
-                        "
-                                                                    title={isPending ? "Completion already submitted" : "Complete this activity"}
-                                                                >
-                                                                    End Task
-                                                                </button>
-
-                                                                {a.status && (
-                                                                    <span className={`
-                            inline-flex rounded-full px-2 py-0.5 border text-[10px] uppercase tracking-wide
-                            ${a.status === "PENDING_COMPLETION"
-                                                                            ? "border-amber-300 text-amber-700 bg-amber-50 dark:border-amber-700/40 dark:text-amber-300 dark:bg-amber-900/20"
-                                                                            : "border-[#E2D7C8] text-slate-600 dark:border-[#452103] dark:text-slate-300"
-                                                                        }
+                                                                    {a.status && (
+                                                                        <span className={`
+                                                                            inline-flex rounded-full px-2 py-0.5 border text-[10px] uppercase tracking-wide
+                                                                            ${a.status === "PENDING_COMPLETION"
+                                                                                ? "border-amber-300 text-amber-700 bg-amber-50 dark:border-amber-700/40 dark:text-amber-300 dark:bg-amber-900/20"
+                                                                                : "border-[#E2D7C8] text-slate-600 dark:border-[#452103] dark:text-slate-300"
+                                                                            }
                         `}>
-                                                                        {a.status === "PENDING_COMPLETION" ? "Pending Completion" : a.status}
-                                                                    </span>
-                                                                )}
+                                                                            {a.status === "PENDING_COMPLETION" ? "Pending Completion" : a.status}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </div>
-                                                        </div>
 
-                                                        {/* MAIN ACTION AREA */}
-                                                        <div className="mt-4">
-                                                            {!hasStarted ? (
-                                                                // Show Start button for unstarted activities
-                                                                <>
-                                                                    <div className="flex justify-center">
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={!canStartThis || busy}
-                                                                            onClick={async () => {
-                                                                                if (!canStartThis) return;
-                                                                                setMyWorkOpenActivityId(a.id);
+                                                            {/* MAIN ACTION AREA */}
+                                                            <div className="mt-4">
+                                                                {!hasStarted ? (
+                                                                    // Show Start button for unstarted activities
+                                                                    <>
+                                                                        <div className="flex justify-center">
+                                                                            <button
+                                                                                type="button"
+                                                                                disabled={!canStartThis || busy}
+                                                                                onClick={async () => {
+                                                                                    if (!canStartThis) return;
+                                                                                    setMyWorkOpenActivityId(a.id);
 
-                                                                                setConfirm({
-                                                                                    open: true,
-                                                                                    kind: "start",
-                                                                                    title: "Start activity?",
-                                                                                    message:
-                                                                                        "This will mark your start time and unlock the daily check-in flow.",
-                                                                                    confirmText: "Start",
-                                                                                    cancelText: "Cancel",
-                                                                                    danger: false,
-                                                                                    onConfirm: async () => {
-                                                                                        await startScheduledActivity(a.id);
-                                                                                        await refreshActivities();
-                                                                                    },
-                                                                                });
-                                                                            }}
-                                                                            className={`
+                                                                                    setConfirm({
+                                                                                        open: true,
+                                                                                        kind: "start",
+                                                                                        title: "Start activity?",
+                                                                                        message:
+                                                                                            "This will mark your start time and unlock the daily check-in flow.",
+                                                                                        confirmText: "Start",
+                                                                                        cancelText: "Cancel",
+                                                                                        danger: false,
+                                                                                        onConfirm: async () => {
+                                                                                            await startScheduledActivity(a.id);
+                                                                                            await refreshActivities();
+                                                                                        },
+                                                                                    });
+                                                                                }}
+                                                                                className={`
                                     w-full md:w-[420px]
                                     flex items-center justify-center
                                     rounded-2xl px-6 py-4
                                     text-sm font-extrabold tracking-wide
                                     shadow-lg
                                     ${canStartThis
-                                                                                    ? "bg-[#FC814A] text-white hover:bg-[#e96f3f]"
-                                                                                    : "bg-slate-200 text-slate-500 cursor-not-allowed"}
+                                                                                        ? "bg-[#FC814A] text-white hover:bg-[#e96f3f]"
+                                                                                        : "bg-slate-200 text-slate-500 cursor-not-allowed"}
                                     disabled:opacity-60
                                 `}
-                                                                            title={
-                                                                                tooEarlyForThis && scheduled
-                                                                                    ? `You can start on ${scheduled.toLocaleDateString()}`
-                                                                                    : ""
-                                                                            }
-                                                                        >
-                                                                            Start
-                                                                        </button>
-                                                                    </div>
+                                                                                title={
+                                                                                    tooEarlyForThis && scheduled
+                                                                                        ? `You can start on ${scheduled.toLocaleDateString()}`
+                                                                                        : ""
+                                                                                }
+                                                                            >
+                                                                                Start
+                                                                            </button>
+                                                                        </div>
 
-                                                                    <p className="mt-2 text-center text-[11px] text-slate-600 dark:text-slate-400">
-                                                                        Start is only available on/after the scheduled date.
-                                                                    </p>
-                                                                </>
-                                                            ) : isPending ? (
-                                                                // ✅ SIMPLIFIED: Show completion submitted message
-                                                                <div className="flex flex-col items-center gap-3 py-6">
-                                                                    <div className="flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-amber-100 to-amber-200 dark:from-amber-900/30 dark:to-amber-800/20">
-                                                                        <span className="text-3xl">✓</span>
-                                                                    </div>
-                                                                    <div className="text-center">
-                                                                        <p className="text-base font-semibold text-amber-800 dark:text-amber-300 mb-1">
-                                                                            Request to Complete Submitted
+                                                                        <p className="mt-2 text-center text-[11px] text-slate-600 dark:text-slate-400">
+                                                                            Start is only available on/after the scheduled date.
                                                                         </p>
-                                                                        <p className="text-[11px] text-slate-600 dark:text-slate-400 max-w-[380px]">
-                                                                            Your completion request is awaiting owner review. You'll be notified once it's been reviewed.
-                                                                        </p>
+                                                                    </>
+                                                                ) : isPending ? (
+                                                                    // ✅ SIMPLIFIED: Show completion submitted message
+                                                                    <div className="flex flex-col items-center gap-3 py-6">
+                                                                        <div className="flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-amber-100 to-amber-200 dark:from-amber-900/30 dark:to-amber-800/20">
+                                                                            <span className="text-3xl">✓</span>
+                                                                        </div>
+                                                                        <div className="text-center">
+                                                                            <p className="text-base font-semibold text-amber-800 dark:text-amber-300 mb-1">
+                                                                                Request to Complete Submitted
+                                                                            </p>
+                                                                            <p className="text-[11px] text-slate-600 dark:text-slate-400 max-w-[380px]">
+                                                                                Your completion request is awaiting owner review. You'll be notified once it's been reviewed.
+                                                                            </p>
+                                                                        </div>
                                                                     </div>
-                                                                </div>
-                                                            ) : (
-                                                                // ✅ Show workflow buttons for started activities (not pending)
-                                                                <div className="flex flex-col items-center gap-2">
-                                                                    {/* Step 1: Daily Check-in */}
-                                                                    <button
-                                                                        type="button"
-                                                                        disabled={!showDailyCheckIn || busy}
-                                                                        onClick={async () => {
-                                                                            try {
-                                                                                setMyWorkOpenActivityId(a.id);
-                                                                                await handleDailyCheckIn(a.id);
-                                                                            } catch (err: any) {
-                                                                                console.error(err);
-                                                                                alert(err?.message ?? "Daily check-in failed.");
-                                                                            }
-                                                                        }}
-                                                                        className={`
+                                                                ) : (
+                                                                    // ✅ Show workflow buttons for started activities (not pending)
+                                                                    <div className="flex flex-col items-center gap-2">
+                                                                        {/* Step 1: Daily Check-in */}
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={!showDailyCheckIn || busy}
+                                                                            onClick={async () => {
+                                                                                try {
+                                                                                    setMyWorkOpenActivityId(a.id);
+                                                                                    await handleDailyCheckIn(a.id);
+                                                                                } catch (err: any) {
+                                                                                    console.error(err);
+                                                                                    alert(err?.message ?? "Daily check-in failed.");
+                                                                                }
+                                                                            }}
+                                                                            className={`
                                 w-full md:w-[420px]
                                 rounded-2xl px-5 py-3
                                 text-[12px] font-bold
                                 shadow-sm
                                 ${showDailyCheckIn
-                                                                                ? "bg-[#177E89] text-white hover:bg-[#145c65]"
-                                                                                : "bg-slate-200 text-slate-500 cursor-not-allowed"}
+                                                                                    ? "bg-[#177E89] text-white hover:bg-[#145c65]"
+                                                                                    : "bg-slate-200 text-slate-500 cursor-not-allowed"}
                                 disabled:opacity-60
                             `}
-                                                                        title="Check in when you are on site"
-                                                                    >
-                                                                        {wf === "IDLE" ? "Daily Check-in (On site)" : "Daily Check-in"}
-                                                                    </button>
+                                                                            title="Check in when you are on site"
+                                                                        >
+                                                                            {wf === "IDLE" ? "Daily Check-in (On site)" : "Daily Check-in"}
+                                                                        </button>
 
-                                                                    {/* Step 2: Post Progress */}
-                                                                    <button
-                                                                        type="button"
-                                                                        disabled={!showPostProgress || busy}
-                                                                        onClick={async () => {
-                                                                            try {
-                                                                                setMyWorkOpenActivityId(a.id);
-                                                                                await handlePostProgress(a.id);
-                                                                            } catch (err: any) {
-                                                                                console.error(err);
-                                                                                alert(err?.message ?? "Failed to open progress thread.");
-                                                                            }
-                                                                        }}
-                                                                        className={`
+                                                                        {/* Step 2: Post Progress */}
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={!showPostProgress || busy}
+                                                                            onClick={async () => {
+                                                                                try {
+                                                                                    setMyWorkOpenActivityId(a.id);
+                                                                                    await handlePostProgress(a.id);
+                                                                                } catch (err: any) {
+                                                                                    console.error(err);
+                                                                                    alert(err?.message ?? "Failed to open progress thread.");
+                                                                                }
+                                                                            }}
+                                                                            className={`
                                 w-full md:w-[420px]
                                 rounded-2xl px-5 py-3
                                 text-[12px] font-bold
                                 shadow-sm
                                 ${showPostProgress
-                                                                                ? "bg-[#FFC857] text-[#141B41] hover:opacity-90"
-                                                                                : "bg-slate-200 text-slate-500 cursor-not-allowed"}
+                                                                                    ? "bg-[#FFC857] text-[#141B41] hover:opacity-90"
+                                                                                    : "bg-slate-200 text-slate-500 cursor-not-allowed"}
                                 disabled:opacity-60
                             `}
-                                                                    >
-                                                                        Post Progress
-                                                                    </button>
+                                                                        >
+                                                                            Post Progress
+                                                                        </button>
 
-                                                                    {/* Step 3: Checkout */}
-                                                                    <button
-                                                                        type="button"
-                                                                        disabled={!showCheckout || busy}
-                                                                        onClick={async () => {
-                                                                            try {
-                                                                                setMyWorkOpenActivityId(a.id);
-                                                                                await handleCheckout(a.id);
-                                                                            } catch (err: any) {
-                                                                                console.error(err);
-                                                                                alert(err?.message ?? "Checkout failed.");
-                                                                            }
-                                                                        }}
-                                                                        className={`
+                                                                        {/* Step 3: Checkout */}
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={!showCheckout || busy}
+                                                                            onClick={async () => {
+                                                                                try {
+                                                                                    setMyWorkOpenActivityId(a.id);
+                                                                                    await handleCheckout(a.id);
+                                                                                } catch (err: any) {
+                                                                                    console.error(err);
+                                                                                    alert(err?.message ?? "Checkout failed.");
+                                                                                }
+                                                                            }}
+                                                                            className={`
                                 w-full md:w-[420px]
                                 rounded-2xl px-5 py-3
                                 text-[12px] font-bold
                                 shadow-sm
                                 ${showCheckout
-                                                                                ? "bg-[#FC814A] text-white hover:bg-[#e96f3f]"
-                                                                                : "bg-slate-200 text-slate-500 cursor-not-allowed"}
+                                                                                    ? "bg-[#FC814A] text-white hover:bg-[#e96f3f]"
+                                                                                    : "bg-slate-200 text-slate-500 cursor-not-allowed"}
                                 disabled:opacity-60
                             `}
-                                                                        title="Check out when you leave the site"
-                                                                    >
-                                                                        Checkout
-                                                                    </button>
+                                                                            title="Check out when you leave the site"
+                                                                        >
+                                                                            Checkout
+                                                                        </button>
 
-                                                                    <p className="text-center text-[10px] text-slate-500 dark:text-slate-400 max-w-[420px]">
-                                                                        Check-in makes you visible as active (green dot). Checkout turns it off.
-                                                                    </p>
-                                                                </div>
-                                                            )}
-                                                        </div>
-
-                                                        {/* Optional progress strip */}
-                                                        {myWorkOpenActivityId === a.id && actualStart && scheduledEnd && !isPending ? (
-                                                            <div className="mt-4 rounded-xl border border-[#E2D7C8] bg-[#FDFBF7] px-3 py-2 text-xs dark:border-[#452103] dark:bg-[#141B41]/60">
-                                                                <div className="flex items-center justify-between gap-2">
-                                                                    <p className="font-medium text-slate-700 dark:text-slate-200 truncate">
-                                                                        Progress
-                                                                    </p>
-                                                                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                                        {Math.round(progress * 100)}%
-                                                                    </span>
-                                                                </div>
-                                                                <div className="mt-2 h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                                                                    <div
-                                                                        className="h-full bg-[#177E89]"
-                                                                        style={{ width: `${Math.round(progress * 100)}%` }}
-                                                                    />
-                                                                </div>
+                                                                        <p className="text-center text-[10px] text-slate-500 dark:text-slate-400 max-w-[420px]">
+                                                                            Check-in makes you visible as active (green dot). Checkout turns it off.
+                                                                        </p>
+                                                                    </div>
+                                                                )}
                                                             </div>
-                                                        ) : null}
-                                                    </li>
-                                                );
-                                            })}
-                                        </ul>
-                                    )}
-                                </section>
-                            </div>
-                            {/* ✅ PENDING APPROVALS - Owner Only */}
-                            {canManageTeam && (
-                                <section
-                                    className="
-            rounded-2xl p-4 shadow-sm
-            border border-amber-300 bg-amber-50
-            dark:border-amber-700/40 dark:bg-amber-900/20
-        "
-                                >
-                                    <div className="flex items-center justify-between mb-3">
-                                        <div>
-                                            <h2 className="text-sm font-semibold text-amber-900 dark:text-amber-300">
-                                                PENDING APPROVALS
-                                            </h2>
-                                            <p className="text-[11px] text-amber-700 dark:text-amber-400">
-                                                Team members waiting for your completion review
-                                            </p>
-                                        </div>
 
-                                        {pendingCompletions.length > 0 && (
-                                            <span className="inline-flex items-center justify-center h-6 w-6 rounded-full bg-amber-600 text-white text-xs font-bold">
-                                                {pendingCompletions.length}
-                                            </span>
+                                                            {/* Optional progress strip */}
+                                                            {myWorkOpenActivityId === a.id && actualStart && scheduledEnd && !isPending ? (
+                                                                <div className="mt-4 rounded-xl border border-[#E2D7C8] bg-[#FDFBF7] px-3 py-2 text-xs dark:border-[#452103] dark:bg-[#141B41]/60">
+                                                                    <div className="flex items-center justify-between gap-2">
+                                                                        <p className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                                                                            Progress
+                                                                        </p>
+                                                                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                                            {Math.round(progress * 100)}%
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="mt-2 h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                                                        <div
+                                                                            className="h-full bg-[#177E89]"
+                                                                            style={{ width: `${Math.round(progress * 100)}%` }}
+                                                                        />
+                                                                    </div>
+                                                                </div>
+                                                            ) : null}
+                                                        </li>
+                                                    );
+                                                })}
+                                            </ul>
                                         )}
-                                    </div>
-
-                                    {pendingCompletionsLoading ? (
-                                        <p className="text-xs text-amber-700 dark:text-amber-400">
-                                            Loading pending approvals…
-                                        </p>
-                                    ) : pendingCompletions.length === 0 ? (
-                                        <p className="text-sm text-amber-700 dark:text-amber-400">
-                                            No pending completion requests at this time.
-                                        </p>
-                                    ) : (
-                                        <ul className="space-y-2">
-                                            {pendingCompletions.map((completion) => {
-                                                // Find the activity
-                                                const activity = activities.find(a => a.id === completion.activity_schedule_id);
-                                                const member = getAssignedMember(activity);
-
-                                                return (
-                                                    <li
-                                                        key={completion.id}
-                                                        className="
-                                rounded-xl border border-amber-300 bg-white
-                                px-3 py-3
-                                dark:border-amber-700/40 dark:bg-[#141B41]
-                            "
-                                                    >
-                                                        <div className="flex items-start justify-between gap-3">
-                                                            <div className="min-w-0">
-                                                                <p className="font-semibold text-[#141B41] dark:text-slate-50">
-                                                                    {activity?.title || "Activity"}
-                                                                </p>
-                                                                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                                                                    Submitted by: {member?.full_name || member?.email || "Team Member"}
-                                                                </p>
-                                                                <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                                                                    Completed on: {new Date(completion.submitted_actual_end_date).toLocaleDateString()}
-                                                                </p>
-                                                                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                                    Submitted: {new Date(completion.submitted_at).toLocaleString()}
-                                                                </p>
-                                                            </div>
-
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    setSelectedActivity(activity || null);
-                                                                    setPendingCompletion(completion);
-                                                                    setShowReviewDialog(true);
-                                                                }}
-                                                                className="
-                                        rounded-full px-4 py-2 text-[11px] font-semibold
-                                        bg-amber-600 text-white hover:bg-amber-700
-                                        dark:bg-amber-600 dark:text-white dark:hover:bg-amber-700
-                                    "
-                                                            >
-                                                                Review
-                                                            </button>
-                                                        </div>
-                                                    </li>
-                                                );
-                                            })}
-                                        </ul>
-                                    )}
-                                </section>
-                            )}
+                                    </section>
+                                )}
+                            </div>
 
                             {/* ✅ MEMBERS SECTION */}
                             <section
@@ -2379,6 +2386,28 @@ export default function ProjectOverviewPage() {
                                     </h2>
 
                                     <div className="flex gap-2">
+                                        {/* 🆕 Approvals button - only for owners/co-owners */}
+                                        {canManageTeam && pendingCompletions.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowApprovalsDialog(true)}
+                                                className="
+                    relative rounded-full px-3 py-1 text-[11px]
+                    bg-amber-600 text-white hover:bg-amber-700
+                    dark:bg-amber-600 dark:text-white dark:hover:bg-amber-700
+                "
+                                            >
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    New Request
+                                                    {pendingCompletions.length > 0 && (
+                                                        <span className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-white text-amber-600 text-[9px] font-bold">
+                                                            {pendingCompletions.length}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </button>
+                                        )}
+
                                         {isEditingMembers && (
                                             <>
                                                 <button
@@ -2386,11 +2415,11 @@ export default function ProjectOverviewPage() {
                                                     onClick={() => openAssignDialog("ROLE")}
                                                     disabled={!canChangeRoles}
                                                     className="
-                                                        rounded-full px-3 py-1 text-[11px]
-                                                        bg-[#177E89] text-white hover:bg-[#145c65]
-                                                        disabled:opacity-50 disabled:cursor-not-allowed
-                                                        dark:bg-[#177E89] dark:text-white
-                                                    "
+                        rounded-full px-3 py-1 text-[11px]
+                        bg-[#177E89] text-white hover:bg-[#145c65]
+                        disabled:opacity-50 disabled:cursor-not-allowed
+                        dark:bg-[#177E89] dark:text-white
+                    "
                                                 >
                                                     <span className="inline-flex items-center gap-1">
                                                         <UserCog size={14} />
@@ -2405,10 +2434,10 @@ export default function ProjectOverviewPage() {
                                                 type="button"
                                                 onClick={toggleMembersEdit}
                                                 className="
-                                                    rounded-full px-3 py-1 text-[11px]
-                                                    bg-[#177E89] text-white hover:bg-[#145c65]
-                                                    dark:bg-[#177E89] dark:text-white
-                                                "
+                    rounded-full px-3 py-1 text-[11px]
+                    bg-[#177E89] text-white hover:bg-[#145c65]
+                    dark:bg-[#177E89] dark:text-white
+                "
                                             >
                                                 {isEditingMembers ? "Done" : "Edit"}
                                             </button>
@@ -2548,23 +2577,32 @@ export default function ProjectOverviewPage() {
                                                     {/* ✅ green active indicator */}
                                                     <span
                                                         className={`
-                                                            inline-flex h-2.5 w-2.5 rounded-full
-                                                            ${isActiveOnSite ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-700"}
-                                                        `}
+                            inline-flex h-2.5 w-2.5 rounded-full
+                            ${isActiveOnSite ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-700"}
+                        `}
                                                         title={isActiveOnSite ? "Someone is actively working on site" : "Not active"}
                                                     />
+
+                                                    {/* 🆕 SCHEDULED badge moved here between indicator and avatar */}
+                                                    <span className="
+                        inline-flex rounded-full px-2 py-0.5 border text-[10px] uppercase tracking-wide
+                        border-[#E2D7C8] text-slate-600 bg-slate-50
+                        dark:border-[#452103] dark:text-slate-300 dark:bg-[#141B41]
+                    ">
+                                                        SCHEDULED
+                                                    </span>
 
                                                     {assignedMember ? (
                                                         <div
                                                             className={`
-                                                                flex items-center justify-center
-                                                                h-8 w-8 rounded-full
-                                                                text-[10px] font-semibold
-                                                                ${assignedMember.key === "PROJECT_OWNER"
+                                flex items-center justify-center
+                                h-8 w-8 rounded-full
+                                text-[10px] font-semibold
+                                ${assignedMember.key === "PROJECT_OWNER"
                                                                     ? "bg-[#FFC857] text-[#141B41]"
                                                                     : "bg-[#141B41] text-white dark:bg-[#FFC857] dark:text-[#141B41]"
                                                                 }
-                                                            `}
+                            `}
                                                             title={assignedMember.full_name || assignedMember.email || "Team member"}
                                                         >
                                                             {getMemberInitials(assignedMember)}
@@ -2572,10 +2610,10 @@ export default function ProjectOverviewPage() {
                                                     ) : (
                                                         <div
                                                             className="
-                                                                h-8 w-8 rounded-full
-                                                                border-2 border-[#141B41]/20
-                                                                dark:border-[#177E89]/30
-                                                            "
+                                h-8 w-8 rounded-full
+                                border-2 border-[#141B41]/20
+                                dark:border-[#177E89]/30
+                            "
                                                             title="No team member assigned"
                                                         />
                                                     )}
@@ -2593,34 +2631,21 @@ export default function ProjectOverviewPage() {
                                                 </div>
 
                                                 <div className="flex items-center gap-2 text-[11px]">
-                                                    <div className="text-right min-w-[100px]">
-                                                        <p className="text-slate-600 dark:text-slate-400 font-medium">
+                                                    {/* 🆕 Start date aligned on same line as Assign button */}
+                                                    <p className="text-slate-600 dark:text-slate-400">
+                                                        Start date:{" "}
+                                                        <span className="text-[#FC814A] dark:text-[#FC814A] font-semibold">
                                                             {a.scheduled_date
                                                                 ? new Date(a.scheduled_date).toLocaleDateString()
                                                                 : "No date set"}
-                                                        </p>
-
-                                                        <div className="flex justify-end mt-1.5">
-                                                            {a.status && (
-                                                                <span className={`
-                                                                    inline-flex rounded-full px-2 py-0.5 border text-[10px] uppercase tracking-wide
-                                                                    ${a.status === "PENDING_COMPLETION"
-                                                                        ? "border-amber-300 text-amber-700 bg-amber-50 dark:border-amber-700/40 dark:text-amber-300 dark:bg-amber-900/20"
-                                                                        : "border-[#E2D7C8] text-slate-600 dark:border-[#452103] dark:text-slate-300"
-                                                                    }
-                                                                `}>
-                                                                    {a.status === "PENDING_COMPLETION" ? "Pending Completion" : a.status}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    </div>
+                                                        </span>
+                                                    </p>
 
                                                     {canManageTeam &&
                                                         (assignedMember ? (
                                                             <button
                                                                 type="button"
                                                                 onClick={async () => {
-                                                                    // ✅ Don't allow unassign if completed
                                                                     if (a.status === "COMPLETED") return;
 
                                                                     try {
@@ -2631,16 +2656,16 @@ export default function ProjectOverviewPage() {
                                                                         setActivitiesError(err?.message ?? "Failed to unassign.");
                                                                     }
                                                                 }}
-                                                                disabled={a.status === "COMPLETED"}  // ✅ Disable if completed
+                                                                disabled={a.status === "COMPLETED"}
                                                                 className={`
-                                                                            inline-flex items-center justify-center
-                                                                            rounded-full w-[75px]
-                                                                            text-[10px] font-medium py-1
-                                                                            ${a.status === "COMPLETED"
+                    inline-flex items-center justify-center
+                    rounded-full w-[75px]
+                    text-[10px] font-medium py-1
+                    ${a.status === "COMPLETED"
                                                                         ? "bg-slate-300 text-slate-500 cursor-not-allowed dark:bg-slate-700 dark:text-slate-500"
                                                                         : "bg-[#FC814A] text-white hover:bg-[#e96f3f] dark:bg-[#FC814A] dark:text-white dark:hover:bg-[#e96f3f]"
                                                                     }
-                                                           `}
+                `}
                                                                 title={a.status === "COMPLETED" ? "Cannot unassign completed activity" : "Unassign member"}
                                                             >
                                                                 Unassign
@@ -2653,14 +2678,14 @@ export default function ProjectOverviewPage() {
                                                                     openAssignDialog("ACTIVITY");
                                                                 }}
                                                                 className="
-                                                                            inline-flex items-center justify-center
-                                                                            rounded-full w-[75px]
-                                                                            text-[10px] font-medium py-1
-                                                                            bg-[#177E89] text-white
-                                                                            hover:bg-[#145c65]
-                                                                            dark:bg-[#177E89] dark:text-white
-                                                                            dark:hover:bg-[#145c65]
-                                                                        "
+                    inline-flex items-center justify-center
+                    rounded-full w-[75px]
+                    text-[10px] font-medium py-1
+                    bg-[#177E89] text-white
+                    hover:bg-[#145c65]
+                    dark:bg-[#177E89] dark:text-white
+                    dark:hover:bg-[#145c65]
+                "
                                                             >
                                                                 Assign
                                                             </button>
@@ -2937,6 +2962,7 @@ export default function ProjectOverviewPage() {
             )}
 
             {/* 🔹 Assign Dialog - 2 Tabs: Activity & Roles */}
+            {/* 🆕 Updated Assign Dialog with Team Management (first tab) */}
             {showAssignDialog && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
                     <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-xl dark:bg-[#141B41] border border-[#E2D7C8] dark:border-[#452103] max-h-[85vh] overflow-y-auto">
@@ -2957,6 +2983,19 @@ export default function ProjectOverviewPage() {
                         <div className="flex gap-2 mb-6 border-b border-[#E2D7C8] dark:border-[#452103]">
                             <button
                                 type="button"
+                                onClick={() => setAssignTab("ROLE")}
+                                className={`
+                        px-4 py-2 text-sm font-medium border-b-2 transition-colors
+                        ${assignTab === "ROLE"
+                                        ? "border-[#177E89] text-[#177E89] dark:border-[#FFC857] dark:text-[#FFC857]"
+                                        : "border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                                    }
+                    `}
+                            >
+                                Team Management
+                            </button>
+                            <button
+                                type="button"
                                 onClick={() => setAssignTab("ACTIVITY")}
                                 className={`
                         px-4 py-2 text-sm font-medium border-b-2 transition-colors
@@ -2968,22 +3007,90 @@ export default function ProjectOverviewPage() {
                             >
                                 Activity Assignment
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => setAssignTab("ROLE")}
-                                className={`
-                        px-4 py-2 text-sm font-medium border-b-2 transition-colors
-                        ${assignTab === "ROLE"
-                                        ? "border-[#177E89] text-[#177E89] dark:border-[#FFC857] dark:text-[#FFC857]"
-                                        : "border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
-                                    }
-                    `}
-                            >
-                                Role Management
-                            </button>
                         </div>
 
-                        {/* ACTIVITY TAB - Assign members to activities */}
+                        {/* TEAM MANAGEMENT TAB - Manage member roles + Invite (Now first tab!) */}
+                        {assignTab === "ROLE" && (
+                            <>
+                                <div className="flex items-center justify-between mb-4">
+                                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                                        Manage team member roles and invite new members
+                                    </p>
+
+                                    <button
+                                        type="button"
+                                        onClick={handleGenerateInvite}
+                                        className="
+                                rounded-full px-4 py-2 text-xs font-medium
+                                bg-[#177E89] text-white hover:bg-[#145c65]
+                                inline-flex items-center gap-1.5
+                            "
+                                    >
+                                        <UserPlus size={14} />
+                                        Invite
+                                    </button>
+                                </div>
+
+                                {!canChangeRoles ? (
+                                    <div className="text-center py-8">
+                                        <p className="text-sm text-slate-600 dark:text-slate-400">
+                                            Only the project owner can change roles.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {members.map((m) => {
+                                            const isSaving = savingMemberId === m.membership_id;
+
+                                            return (
+                                                <div
+                                                    key={m.membership_id}
+                                                    className="flex items-center justify-between p-4 border border-[#E2D7C8] rounded-xl dark:border-[#452103] bg-white dark:bg-[#141B41]"
+                                                >
+                                                    <div className="flex-1 min-w-0">
+                                                        <p className="font-medium text-sm text-[#141B41] dark:text-slate-50">
+                                                            {m.full_name || m.email || "Unknown"}
+                                                        </p>
+                                                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                                                            {m.email}
+                                                        </p>
+                                                    </div>
+
+                                                    <select
+                                                        value={m.key || ""}
+                                                        onChange={(e) => handleChangeMemberRole(m, e.target.value as ProjectRoleKey)}
+                                                        disabled={isSaving}
+                                                        className="rounded-lg border border-[#E2D7C8] px-3 py-2 text-sm dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50 disabled:opacity-50 min-w-[140px]"
+                                                    >
+                                                        <option value="PROJECT_OWNER">Owner</option>
+                                                        <option value="PROJECT_CO_OWNER">Co-Owner</option>
+                                                        <option value="PROJECT_TEAM_MEMBER">Member</option>
+                                                    </select>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+
+                                {canChangeRoles && (
+                                    <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 italic">
+                                        Only the project owner can change roles.
+                                    </p>
+                                )}
+
+                                <div className="flex justify-end mt-6">
+                                    <button
+                                        type="button"
+                                        onClick={closeAssignDialog}
+                                        className="rounded-full px-4 py-2 bg-[#177E89] text-white hover:bg-[#145c65] dark:bg-[#177E89] dark:text-white dark:hover:bg-[#145c65]"
+                                    >
+                                        Done
+                                    </button>
+                                </div>
+                            </>
+                        )}
+
+                        {/* ACTIVITY ASSIGNMENT TAB - Assign members to activities */}
                         {assignTab === "ACTIVITY" && (
                             <>
                                 <p className="text-sm text-slate-600 dark:text-slate-300 mb-4">
@@ -3015,19 +3122,23 @@ export default function ProjectOverviewPage() {
                                                             {activity.title}
                                                         </p>
                                                         <p className="text-xs text-slate-600 dark:text-slate-400">
-                                                            Scheduled: {activity.scheduled_date
-                                                                ? new Date(activity.scheduled_date).toLocaleDateString()
-                                                                : "No date set"
-                                                            }
+                                                            Scheduled: <span className="text-[#FC814A] dark:text-[#FC814A] font-medium">
+                                                                {activity.scheduled_date
+                                                                    ? new Date(activity.scheduled_date).toLocaleDateString()
+                                                                    : "No date set"}
+                                                            </span>
                                                         </p>
                                                     </div>
 
                                                     <div className="flex items-center gap-3 ml-4">
                                                         <select
-                                                            value={selectedAssignActivityId === activity.id && selectedAssignMemberId ? selectedAssignMemberId : ""}
+                                                            value={pendingActivityAssignments[activity.id] || ""}
                                                             onChange={(e) => {
-                                                                setSelectedAssignActivityId(activity.id);
-                                                                setSelectedAssignMemberId(Number(e.target.value) || null);
+                                                                const memberId = e.target.value ? Number(e.target.value) : null;
+                                                                setPendingActivityAssignments(prev => ({
+                                                                    ...prev,
+                                                                    [activity.id]: memberId
+                                                                }));
                                                             }}
                                                             className="rounded-lg border border-[#E2D7C8] px-3 py-1.5 text-sm dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50"
                                                         >
@@ -3038,30 +3149,6 @@ export default function ProjectOverviewPage() {
                                                                 </option>
                                                             ))}
                                                         </select>
-
-                                                        <button
-                                                            type="button"
-                                                            onClick={async () => {
-                                                                if (!selectedAssignMemberId) return;
-                                                                setSelectedAssignActivityId(activity.id);
-                                                                await handleAssignActivityConfirm();
-                                                            }}
-                                                            disabled={
-                                                                selectedAssignActivityId !== activity.id ||
-                                                                !selectedAssignMemberId ||
-                                                                assignSubmitting
-                                                            }
-                                                            className="
-                                                    rounded-full px-4 py-1.5 text-xs font-medium
-                                                    bg-[#177E89] text-white hover:bg-[#145c65]
-                                                    disabled:opacity-50 disabled:cursor-not-allowed
-                                                "
-                                                        >
-                                                            {assignSubmitting && selectedAssignActivityId === activity.id
-                                                                ? "Assigning..."
-                                                                : "Assign"
-                                                            }
-                                                        </button>
                                                     </div>
                                                 </div>
                                             ))}
@@ -3072,107 +3159,192 @@ export default function ProjectOverviewPage() {
                                 <div className="flex justify-end mt-6">
                                     <button
                                         type="button"
-                                        onClick={closeAssignDialog}
-                                        className="rounded-full px-4 py-2 border border-[#E2D7C8] text-[#141B41] hover:bg-slate-50 dark:border-[#452103] dark:text-slate-100 dark:hover:bg-[#141B41]/80"
-                                    >
-                                        Done
-                                    </button>
-                                </div>
-                            </>
-                        )}
-
-                        {/* ROLES TAB - Manage member roles + Invite */}
-                        {assignTab === "ROLE" && (
-                            <>
-                                <div className="flex items-center justify-between mb-4">
-                                    <p className="text-sm text-slate-600 dark:text-slate-300">
-                                        Manage team member roles and invite new members
-                                    </p>
-
-                                    <button
-                                        type="button"
-                                        onClick={handleGenerateInvite}
+                                        onClick={handleAssignActivitiesOnDone}
+                                        disabled={assignSubmitting}
                                         className="
-                                rounded-full px-4 py-2 text-xs font-medium
+                                rounded-full px-4 py-2
                                 bg-[#177E89] text-white hover:bg-[#145c65]
-                                inline-flex items-center gap-1.5
+                                disabled:opacity-50 disabled:cursor-not-allowed
                             "
                                     >
-                                        <UserPlus size={14} />
-                                        Invite
-                                    </button>
-                                </div>
-
-                                {inviteLink && (
-                                    <div className="mb-4 rounded-xl border border-[#177E89]/30 bg-[#177E89]/5 px-4 py-3 dark:border-[#FFC857]/30 dark:bg-[#FFC857]/5">
-                                        <p className="text-xs font-semibold mb-2 text-[#141B41] dark:text-slate-50">
-                                            Invite Link Generated & Copied
-                                        </p>
-                                        <p className="font-mono text-[10px] break-all text-slate-700 dark:text-slate-200">
-                                            {inviteLink}
-                                        </p>
-                                    </div>
-                                )}
-
-                                {!canChangeRoles ? (
-                                    <div className="text-center py-8">
-                                        <p className="text-sm text-slate-600 dark:text-slate-400">
-                                            Only the project owner can change roles.
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <div className="space-y-3">
-                                        {members.map((m) => {
-                                            const isSaving = savingMemberId === m.membership_id;
-                                            const isOwner = m.key === "PROJECT_OWNER";
-
-                                            return (
-                                                <div
-                                                    key={m.membership_id}
-                                                    className="flex items-center justify-between p-4 border border-[#E2D7C8] rounded-xl dark:border-[#452103] bg-white dark:bg-[#141B41]"
-                                                >
-                                                    <div className="flex-1 min-w-0">
-                                                        <p className="font-medium text-sm text-[#141B41] dark:text-slate-50">
-                                                            {m.full_name || m.email || "Unknown"}
-                                                        </p>
-                                                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                            {m.email}
-                                                        </p>
-                                                    </div>
-
-                                                    <select
-                                                        value={m.key || ""}
-                                                        onChange={(e) => handleChangeMemberRole(m, e.target.value as ProjectRoleKey)}
-                                                        disabled={isSaving}
-                                                        className="rounded-lg border border-[#E2D7C8] px-3 py-2 text-sm dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50 disabled:opacity-50 min-w-[140px]"
-                                                    >
-                                                        <option value="PROJECT_OWNER">Owner</option>
-                                                        <option value="PROJECT_CO_OWNER">Co-Owner</option>
-                                                        <option value="PROJECT_TEAM_MEMBER">Team Member</option>
-                                                    </select>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-
-                                {canChangeRoles && (
-                                    <p className="mt-4 text-xs text-slate-500 dark:text-slate-400 italic">
-                                        Only the project owner can change roles.
-                                    </p>
-                                )}
-
-                                <div className="flex justify-end mt-6">
-                                    <button
-                                        type="button"
-                                        onClick={closeAssignDialog}
-                                        className="rounded-full px-4 py-2 border border-[#E2D7C8] text-[#141B41] hover:bg-slate-50 dark:border-[#452103] dark:text-slate-100 dark:hover:bg-[#141B41]/80"
-                                    >
-                                        Done
+                                        {assignSubmitting ? "Assigning..." : "Done"}
                                     </button>
                                 </div>
                             </>
                         )}
+                    </div>
+                </div>
+            )}
+            {showInviteDialog && inviteLink && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+                    <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-[#141B41] border border-[#E2D7C8] dark:border-[#452103]">
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="text-lg font-semibold text-[#141B41] dark:text-slate-50">
+                                Team Invite
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setShowInviteDialog(false)}
+                                className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+                            Share this link or QR code with team members to invite them to the project.
+                        </p>
+
+                        {/* QR Code */}
+                        <div className="flex justify-center mb-4">
+                            <img
+                                src={generateQRCode(inviteLink)}
+                                alt="Invite QR Code"
+                                className="w-48 h-48 border border-[#E2D7C8] dark:border-[#452103] rounded-lg"
+                            />
+                        </div>
+
+                        {/* Link with Copy Button */}
+                        <div className="flex items-center gap-2 p-3 bg-slate-50 dark:bg-[#141B41]/60 rounded-lg mb-4">
+                            <p className="text-xs font-mono break-all text-[#141B41] dark:text-slate-200 flex-1">
+                                {inviteLink}
+                            </p>
+                            <button
+                                type="button"
+                                onClick={handleCopyInvite}
+                                className="
+                        shrink-0 rounded-full px-3 py-1.5 text-xs font-medium
+                        bg-[#177E89] text-white hover:bg-[#145c65]
+                    "
+                            >
+                                {inviteCopied ? "✓ Copied!" : "Copy"}
+                            </button>
+                        </div>
+
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setShowInviteDialog(false)}
+                                className="rounded-full px-4 py-2 border border-[#E2D7C8] text-[#141B41] hover:bg-slate-50 dark:border-[#452103] dark:text-slate-100 dark:hover:bg-[#141B41]/80"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 🆕 Approvals Dialog - Shows pending completions */}
+            {showApprovalsDialog && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+                    <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-xl dark:bg-[#141B41] border border-[#E2D7C8] dark:border-[#452103] max-h-[85vh] overflow-y-auto">
+                        <div className="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 className="text-lg font-semibold text-[#141B41] dark:text-slate-50">
+                                    Pending Approvals
+                                </h3>
+                                <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+                                    Team members waiting for your completion review
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setShowApprovalsDialog(false)}
+                                className="text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        {pendingCompletionsLoading ? (
+                            <div className="flex items-center justify-center py-12">
+                                <p className="text-sm text-slate-600 dark:text-slate-400">
+                                    Loading pending approvals…
+                                </p>
+                            </div>
+                        ) : pendingCompletions.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center py-12">
+                                <div className="flex items-center justify-center w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 mb-4">
+                                    <span className="text-3xl">✓</span>
+                                </div>
+                                <p className="text-sm text-slate-600 dark:text-slate-400">
+                                    No pending completion requests at this time.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="space-y-3">
+                                {pendingCompletions.map((completion) => {
+                                    const activity = activities.find(a => a.id === completion.activity_schedule_id);
+                                    const member = getAssignedMember(activity);
+
+                                    return (
+                                        <div
+                                            key={completion.id}
+                                            className="
+                                    flex items-start justify-between p-4
+                                    border border-amber-300 bg-amber-50 rounded-xl
+                                    dark:border-amber-700/40 dark:bg-amber-900/20
+                                "
+                                        >
+                                            <div className="flex-1 min-w-0">
+                                                <p className="font-semibold text-[#141B41] dark:text-slate-50 mb-1">
+                                                    {activity?.title || "Activity"}
+                                                </p>
+                                                <div className="space-y-1 text-xs">
+                                                    <p className="text-slate-600 dark:text-slate-400">
+                                                        <span className="font-medium">Submitted by:</span>{" "}
+                                                        {member?.full_name || member?.email || "Team Member"}
+                                                    </p>
+                                                    <p className="text-slate-600 dark:text-slate-400">
+                                                        <span className="font-medium">Completed on:</span>{" "}
+                                                        <span className="text-[#FC814A] dark:text-[#FC814A] font-medium">
+                                                            {new Date(completion.submitted_actual_end_date).toLocaleDateString()}
+                                                        </span>
+                                                    </p>
+                                                    <p className="text-slate-500 dark:text-slate-400">
+                                                        <span className="font-medium">Submitted:</span>{" "}
+                                                        {new Date(completion.submitted_at).toLocaleString()}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedActivity(activity || null);
+                                                    setPendingCompletion(completion);
+                                                    setShowApprovalsDialog(false);
+                                                    setShowReviewDialog(true);
+                                                }}
+                                                className="
+                                        ml-4 shrink-0
+                                        rounded-full px-4 py-2 text-xs font-semibold
+                                        bg-amber-600 text-white hover:bg-amber-700
+                                        dark:bg-amber-600 dark:text-white dark:hover:bg-amber-700
+                                    "
+                                            >
+                                                Review
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        <div className="flex justify-end mt-6">
+                            <button
+                                type="button"
+                                onClick={() => setShowApprovalsDialog(false)}
+                                className="
+                        rounded-full px-4 py-2
+                        bg-[#177E89] text-white hover:bg-[#145c65]
+                        dark:bg-[#177E89] dark:text-white dark:hover:bg-[#145c65]
+                    "
+                            >
+                                Close
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
@@ -3212,7 +3384,7 @@ export default function ProjectOverviewPage() {
                             </button>
                             <button
                                 type="button"
-                                onClick={handleCopyActivityInvite}
+                                onClick={handleCopyInvite}
                                 className="flex-1 rounded-full px-4 py-2 bg-[#177E89] text-white hover:bg-[#145c65]"
                             >
                                 {activityInviteCopied ? "✓ Copied!" : "Copy Link"}
@@ -3247,7 +3419,9 @@ export default function ProjectOverviewPage() {
 
                         <form onSubmit={handleProjectUpdateSubmit} className="space-y-4">
                             <div>
-                                <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">Project Name</label>
+                                <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">
+                                    Project Name
+                                </label>
                                 <input
                                     type="text"
                                     value={editName}
@@ -3257,7 +3431,9 @@ export default function ProjectOverviewPage() {
                             </div>
 
                             <div>
-                                <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">Description</label>
+                                <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">
+                                    Description
+                                </label>
                                 <textarea
                                     value={editDescription}
                                     onChange={(e) => setEditDescription(e.target.value)}
@@ -3268,7 +3444,9 @@ export default function ProjectOverviewPage() {
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">Address Line 1</label>
+                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">
+                                        Address Line 1
+                                    </label>
                                     <input
                                         type="text"
                                         value={editAddress1}
@@ -3278,7 +3456,9 @@ export default function ProjectOverviewPage() {
                                 </div>
 
                                 <div>
-                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">Address Line 2</label>
+                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">
+                                        Address Line 2
+                                    </label>
                                     <input
                                         type="text"
                                         value={editAddress2}
@@ -3288,7 +3468,9 @@ export default function ProjectOverviewPage() {
                                 </div>
 
                                 <div>
-                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">City</label>
+                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">
+                                        City
+                                    </label>
                                     <input
                                         type="text"
                                         value={editCity}
@@ -3298,7 +3480,9 @@ export default function ProjectOverviewPage() {
                                 </div>
 
                                 <div>
-                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">State</label>
+                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">
+                                        State
+                                    </label>
                                     <input
                                         type="text"
                                         value={editState}
@@ -3308,7 +3492,9 @@ export default function ProjectOverviewPage() {
                                 </div>
 
                                 <div>
-                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">Postal Code</label>
+                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">
+                                        Postal Code
+                                    </label>
                                     <input
                                         type="text"
                                         value={editPostalCode}
@@ -3317,8 +3503,23 @@ export default function ProjectOverviewPage() {
                                     />
                                 </div>
 
+                                {/* 🆕 Target Start Date */}
                                 <div>
-                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">End Date</label>
+                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">
+                                        Target Start Date
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={editStartDate}
+                                        onChange={(e) => setEditStartDate(e.target.value)}
+                                        className="w-full rounded-lg border border-[#E2D7C8] px-3 py-2 text-sm dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="text-xs font-semibold mb-1 block text-[#141B41] dark:text-slate-50">
+                                        End Date
+                                    </label>
                                     <input
                                         type="date"
                                         value={editEndDate}
@@ -3328,6 +3529,7 @@ export default function ProjectOverviewPage() {
                                 </div>
                             </div>
 
+                            {/* Action buttons */}
                             <div className="flex gap-2 mt-6">
                                 <button
                                     type="button"
@@ -3342,8 +3544,27 @@ export default function ProjectOverviewPage() {
                                     disabled={projectSaving}
                                     className="flex-1 rounded-full px-4 py-2 bg-[#177E89] text-white hover:bg-[#145c65] disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
-                                    {projectSaving ? "Saving..." : "Save Changes"}
+                                    {projectSaving ? "Saving..." : "Save"}
                                 </button>
+                            </div>
+
+                            {/* 🆕 Delete Project Section - Simplified */}
+                            <div className="pt-4 mt-4 border-t border-[#E2D7C8] dark:border-[#452103]">
+                                <div className="flex justify-center">
+                                    <button
+                                        type="button"
+                                        onClick={handleDeleteProject}
+                                        disabled={projectSaving}
+                                        className="
+                flex-1 max-w-[50%] rounded-full px-4 py-2
+                bg-[#DC2626] text-white 
+                hover:bg-[#B91C1C]
+                disabled:opacity-50 disabled:cursor-not-allowed
+            "
+                                    >
+                                        Delete Project
+                                    </button>
+                                </div>
                             </div>
                         </form>
                     </div>
