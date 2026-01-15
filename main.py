@@ -49,7 +49,7 @@ app.add_middleware(
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         
-        # Railway Dev environment (when you create it)
+        # Railway Dev environment 
         "https://project-pretzel-dev.up.railway.app",
         
         # Railway Production environment

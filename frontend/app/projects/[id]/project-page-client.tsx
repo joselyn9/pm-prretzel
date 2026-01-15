@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { MessageCircle, UserCog, UserMinus, UserPlus, Trash2 } from "lucide-react";
+import { MessageCircle, UserCog, UserMinus, UserPlus, Trash2, Pencil } from "lucide-react";
 
 // 🆕 Completion & Rating Components
 import DailyProgress from "@/components/daily-progress";
@@ -45,10 +45,8 @@ import {
     type MemberRating,
     type ActivityCompletion,
 } from "@/app/lib/apiClient";
+import { API_BASE_URL } from "@/app/lib/config";
 
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
-if (!API_BASE_URL) throw new Error("NEXT_PUBLIC_API_BASE_URL not set!");
 
 type ViewState = "loading" | "unauthenticated" | "error" | "ready";
 
@@ -1794,12 +1792,14 @@ export default function ProjectOverviewPage() {
                                                 type="button"
                                                 onClick={handleOpenProjectSettings}
                                                 className="
-                    rounded-full px-3 py-1 text-[11px]
+                    inline-flex items-center justify-center
+                    h-8 w-8 rounded-full
                     bg-[#177E89] text-white hover:bg-[#145c65]
                     dark:bg-[#177E89] dark:text-white
                 "
+                                                title="Edit project details"
                                             >
-                                                Edit
+                                                <Pencil size={16} />
                                             </button>
                                         ) : null}
                                     </div>
@@ -1892,34 +1892,17 @@ export default function ProjectOverviewPage() {
                                             </p>
                                         </div>
 
-                                        <div className="flex items-center gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={handleViewAllDocuments}
-                                                className="
+                                        <button
+                                            type="button"
+                                            onClick={handleViewAllDocuments}
+                                            className="
                         rounded-full px-3 py-1 text-[11px]
                         bg-[#177E89] text-white hover:bg-[#145c65]
                         dark:bg-[#177E89] dark:text-white
                       "
-                                            >
-                                                View
-                                            </button>
-
-                                            {canManageTeam ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setDocsManageMode((v) => !v)}
-                                                    className="
-                          rounded-full px-3 py-1 text-[11px]
-                          border border-[#177E89] text-[#177E89] bg-white hover:bg-[#EFF5F6]
-                          dark:border-[#FFC857] dark:text-[#FFC857] dark:bg-[#141B41] dark:hover:bg-[#1c284f]
-                        "
-                                                    title="Toggle manage mode"
-                                                >
-                                                    {docsManageMode ? "Done" : "Manage"}
-                                                </button>
-                                            ) : null}
-                                        </div>
+                                        >
+                                            View
+                                        </button>
                                     </div>
 
                                     {docsLoading ? (
@@ -1950,23 +1933,6 @@ export default function ProjectOverviewPage() {
                               dark:border-[#452103] dark:bg-[#141B41]
                             "
                                                         >
-                                                            {(canManageTeam ? docsManageMode : canDeleteThisDoc) ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => requestDeleteDocument(doc)}
-                                                                    className="
-                                  absolute -top-2 -right-2
-                                  inline-flex h-6 w-6 items-center justify-center
-                                  rounded-full bg-[#FC814A] text-white shadow
-                                  hover:bg-[#e96f3f]
-                                "
-                                                                    aria-label="Delete document"
-                                                                    title="Delete document"
-                                                                >
-                                                                    ✕
-                                                                </button>
-                                                            ) : null}
-
                                                             <button
                                                                 type="button"
                                                                 className="
@@ -2434,12 +2400,14 @@ export default function ProjectOverviewPage() {
                                                 type="button"
                                                 onClick={toggleMembersEdit}
                                                 className="
-                    rounded-full px-3 py-1 text-[11px]
+                    inline-flex items-center justify-center
+                    h-8 w-8 rounded-full
                     bg-[#177E89] text-white hover:bg-[#145c65]
                     dark:bg-[#177E89] dark:text-white
                 "
+                                                title={isEditingMembers ? "Done editing" : "Edit members"}
                                             >
-                                                {isEditingMembers ? "Done" : "Edit"}
+                                                {isEditingMembers ? "✓" : <Pencil size={16} />}
                                             </button>
                                         )}
                                     </div>
@@ -2538,16 +2506,14 @@ export default function ProjectOverviewPage() {
                                         type="button"
                                         onClick={openAddModal}
                                         className="
-                                            rounded-full px-3 py-1.5 text-[11px] font-medium
+                                            inline-flex items-center justify-center
+                                            h-8 w-8 rounded-full
                                             bg-[#177E89] text-white hover:bg-[#145c65]
                                             dark:bg-[#177E89] dark:text-white
-                                            inline-flex items-center gap-1.5
                                         "
+                                        title="Manage activities"
                                     >
-                                        <span>Activity</span>
-                                        <span className="text-sm">+</span>
-                                        <span className="text-sm">/</span>
-                                        <span className="text-sm">-</span>
+                                        <Pencil size={16} />
                                     </button>
                                 )}
                             </div>
@@ -2560,49 +2526,83 @@ export default function ProjectOverviewPage() {
                                 <p className="text-xs text-[#FC814A]">{activitiesError}</p>
                             ) : activities.length === 0 ? (
                                 <p className="text-sm text-slate-600 dark:text-slate-400">
-                                    No activities scheduled yet. Use{" "}
-                                    <span className="font-medium">"Activity +/-"</span> to start
+                                    No activities scheduled yet. Use the{" "}
+                                    <span className="font-medium">pencil button</span> to start
                                     planning this project.
                                 </p>
                             ) : (
-                                <ul className="divide-y divide-[#E2D7C8] dark:divide-[#452103] text-sm">
+                                <ul className="divide-y divide-[#E2D7C8] dark:divide-[#452103]">
                                     {activities.map((a) => {
                                         const assignedMember = getAssignedMember(a);
                                         const wf = getWorkState(a.id);
                                         const isActiveOnSite = wf === "CHECKED_IN" || wf === "PROGRESS_POSTED";
 
                                         return (
-                                            <li key={a.id} className="flex items-center justify-between py-2 gap-3">
-                                                <div className="flex items-center gap-3">
-                                                    {/* ✅ green active indicator */}
+                                            <li key={a.id} className="py-3">
+                                                {/* Row 1: Indicator + Date on left | Status badge on far right */}
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <div className="flex items-center gap-2">
+                                                        <span
+                                                            className={`
+                                                                inline-flex h-2.5 w-2.5 rounded-full shrink-0
+                                                                ${isActiveOnSite ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-700"}
+                                                            `}
+                                                            title={isActiveOnSite ? "Active on site" : "Not active"}
+                                                        />
+                                                        <div className="text-xs">
+                                                            <span className="text-slate-600 dark:text-slate-400">Start: </span>
+                                                            <span className="text-[#FC814A] dark:text-[#FC814A] font-semibold">
+                                                                {a.scheduled_date
+                                                                    ? new Date(a.scheduled_date).toLocaleDateString()
+                                                                    : "No date"}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Status badge on far right */}
                                                     <span
                                                         className={`
-                            inline-flex h-2.5 w-2.5 rounded-full
-                            ${isActiveOnSite ? "bg-emerald-500" : "bg-slate-200 dark:bg-slate-700"}
-                        `}
-                                                        title={isActiveOnSite ? "Someone is actively working on site" : "Not active"}
-                                                    />
-
-                                                    {/* 🆕 SCHEDULED badge moved here between indicator and avatar */}
-                                                    <span className="
-                        inline-flex rounded-full px-2 py-0.5 border text-[10px] uppercase tracking-wide
-                        border-[#E2D7C8] text-slate-600 bg-slate-50
-                        dark:border-[#452103] dark:text-slate-300 dark:bg-[#141B41]
-                    ">
-                                                        SCHEDULED
+                                                            inline-flex items-center
+                                                            rounded border px-2 py-0.5
+                                                            text-[10px] uppercase tracking-wide font-medium
+                                                            ${a.status === "COMPLETED"
+                                                                ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-600 dark:bg-emerald-950 dark:text-emerald-400"
+                                                                : a.status === "IN_PROGRESS"
+                                                                    ? "border-[#177E89] bg-[#177E89]/10 text-[#177E89] dark:border-[#FFC857] dark:bg-[#FFC857]/10 dark:text-[#FFC857]"
+                                                                    : a.status === "PENDING_COMPLETION"
+                                                                        ? "border-amber-500 bg-amber-50 text-amber-700 dark:border-amber-600 dark:bg-amber-950 dark:text-amber-400"
+                                                                        : "border-slate-300 bg-slate-50 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                                                            }
+                                                        `}
+                                                    >
+                                                        {a.status === "PENDING_COMPLETION"
+                                                            ? "Pending"
+                                                            : a.status === "IN_PROGRESS"
+                                                                ? "In Progress"
+                                                                : a.status || "SCHEDULED"}
                                                     </span>
+                                                </div>
 
+                                                {/* Row 2: Activity name only */}
+                                                <div className="mb-2">
+                                                    <p className="text-sm font-semibold text-[#141B41] dark:text-slate-50 truncate">
+                                                        {a.title}
+                                                    </p>
+                                                </div>
+
+                                                {/* Row 3: Avatar (aligned with indicator above) + Button */}
+                                                <div className="flex items-center justify-between">
                                                     {assignedMember ? (
                                                         <div
                                                             className={`
-                                flex items-center justify-center
-                                h-8 w-8 rounded-full
-                                text-[10px] font-semibold
-                                ${assignedMember.key === "PROJECT_OWNER"
+                                                                flex items-center justify-center
+                                                                h-10 w-10 rounded-full shrink-0
+                                                                text-xs font-semibold
+                                                                ${assignedMember.key === "PROJECT_OWNER"
                                                                     ? "bg-[#FFC857] text-[#141B41]"
                                                                     : "bg-[#141B41] text-white dark:bg-[#FFC857] dark:text-[#141B41]"
                                                                 }
-                            `}
+                                                            `}
                                                             title={assignedMember.full_name || assignedMember.email || "Team member"}
                                                         >
                                                             {getMemberInitials(assignedMember)}
@@ -2610,44 +2610,21 @@ export default function ProjectOverviewPage() {
                                                     ) : (
                                                         <div
                                                             className="
-                                h-8 w-8 rounded-full
-                                border-2 border-[#141B41]/20
-                                dark:border-[#177E89]/30
-                            "
-                                                            title="No team member assigned"
+                                                                h-10 w-10 rounded-full shrink-0
+                                                                border-2 border-[#141B41]/20
+                                                                dark:border-[#177E89]/30
+                                                            "
+                                                            title="No member assigned"
                                                         />
                                                     )}
 
-                                                    <div>
-                                                        <p className="font-medium text-[#141B41] dark:text-slate-50">
-                                                            {a.title}
-                                                        </p>
-                                                        {a.description && (
-                                                            <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                                                                {a.description}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                </div>
-
-                                                <div className="flex items-center gap-2 text-[11px]">
-                                                    {/* 🆕 Start date aligned on same line as Assign button */}
-                                                    <p className="text-slate-600 dark:text-slate-400">
-                                                        Start date:{" "}
-                                                        <span className="text-[#FC814A] dark:text-[#FC814A] font-semibold">
-                                                            {a.scheduled_date
-                                                                ? new Date(a.scheduled_date).toLocaleDateString()
-                                                                : "No date set"}
-                                                        </span>
-                                                    </p>
-
-                                                    {canManageTeam &&
-                                                        (assignedMember ? (
+                                                    {/* Button on right side */}
+                                                    {canManageTeam && (
+                                                        assignedMember ? (
                                                             <button
                                                                 type="button"
                                                                 onClick={async () => {
                                                                     if (a.status === "COMPLETED") return;
-
                                                                     try {
                                                                         await unassignActivityMember(projectId, a.id);
                                                                         await refreshActivities();
@@ -2658,14 +2635,14 @@ export default function ProjectOverviewPage() {
                                                                 }}
                                                                 disabled={a.status === "COMPLETED"}
                                                                 className={`
-                    inline-flex items-center justify-center
-                    rounded-full w-[75px]
-                    text-[10px] font-medium py-1
-                    ${a.status === "COMPLETED"
+                                                                    inline-flex items-center justify-center
+                                                                    rounded-full px-3
+                                                                    text-xs font-medium py-1
+                                                                    ${a.status === "COMPLETED"
                                                                         ? "bg-slate-300 text-slate-500 cursor-not-allowed dark:bg-slate-700 dark:text-slate-500"
                                                                         : "bg-[#FC814A] text-white hover:bg-[#e96f3f] dark:bg-[#FC814A] dark:text-white dark:hover:bg-[#e96f3f]"
                                                                     }
-                `}
+                                                                `}
                                                                 title={a.status === "COMPLETED" ? "Cannot unassign completed activity" : "Unassign member"}
                                                             >
                                                                 Unassign
@@ -2678,18 +2655,19 @@ export default function ProjectOverviewPage() {
                                                                     openAssignDialog("ACTIVITY");
                                                                 }}
                                                                 className="
-                    inline-flex items-center justify-center
-                    rounded-full w-[75px]
-                    text-[10px] font-medium py-1
-                    bg-[#177E89] text-white
-                    hover:bg-[#145c65]
-                    dark:bg-[#177E89] dark:text-white
-                    dark:hover:bg-[#145c65]
-                "
+                                                                    inline-flex items-center justify-center
+                                                                    rounded-full px-3
+                                                                    text-xs font-medium py-1
+                                                                    bg-[#177E89] text-white
+                                                                    hover:bg-[#145c65]
+                                                                    dark:bg-[#177E89] dark:text-white
+                                                                    dark:hover:bg-[#145c65]
+                                                                "
                                                             >
                                                                 Assign
                                                             </button>
-                                                        ))}
+                                                        )
+                                                    )}
                                                 </div>
                                             </li>
                                         );
@@ -2709,7 +2687,7 @@ export default function ProjectOverviewPage() {
                 <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
                     <div className="w-full max-w-2xl rounded-2xl bg-white p-4 shadow-lg dark:bg-[#141B41] border border-[#E2D7C8] dark:border-[#452103]">
                         <div className="flex items-center justify-between mb-3">
-                            <h3 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
+                            <h3 className="text-xs font-semibold text-[#141B41] dark:text-slate-50">
                                 Manage Activities
                             </h3>
                             <button
@@ -2727,7 +2705,7 @@ export default function ProjectOverviewPage() {
                                     <input
                                         type="text"
                                         placeholder="Search activities…"
-                                        className="w-full rounded-lg border px-3 py-1.5 text-sm pr-8 border-[#E2D7C8] focus:border-[#177E89] focus:outline-none dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50"
+                                        className="w-full rounded-lg border px-3 py-1.5 text-xs pr-8 border-[#E2D7C8] focus:border-[#177E89] focus:outline-none dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50"
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
                                     />
@@ -2749,7 +2727,7 @@ export default function ProjectOverviewPage() {
                                                 {catalogError}
                                             </p>
                                         ) : (
-                                            <ul className="text-sm">
+                                            <ul className="text-xs">
                                                 {catalog
                                                     .filter((c) =>
                                                         c.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -2759,13 +2737,14 @@ export default function ProjectOverviewPage() {
                                                             key={item.id}
                                                             className="flex items-center justify-between px-3 py-1.5 hover:bg-[#EFF5F6] dark:hover:bg-[#1c284f] cursor-pointer"
                                                         >
-                                                            <span>{item.name}</span>
+                                                            <span className="text-xs">{item.name}</span>
                                                             <button
                                                                 type="button"
-                                                                className="text-[11px] text-[#177E89] hover:underline dark:text-[#FFC857]"
+                                                                className="text-lg text-[#177E89] hover:text-[#145c65] dark:text-[#FFC857] dark:hover:text-[#FFC857]/80"
                                                                 onClick={() => handleAddFromCatalog(item)}
+                                                                title="Add activity"
                                                             >
-                                                                Add +
+                                                                +
                                                             </button>
                                                         </li>
                                                     ))}
@@ -2793,22 +2772,23 @@ export default function ProjectOverviewPage() {
                                                 Selected activities will appear here.
                                             </p>
                                         ) : (
-                                            <ul className="space-y-1 text-sm">
+                                            <ul className="space-y-1 text-xs">
                                                 {selectedCatalog.map((item) => (
                                                     <li
                                                         key={item.id}
                                                         className="flex items-center justify-between"
                                                     >
-                                                        <span>
+                                                        <span className="text-xs">
                                                             • {item.name}
                                                             {item.isCustom && " (custom)"}
                                                         </span>
                                                         <button
                                                             type="button"
-                                                            className="text-[11px] text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                                                            className="text-lg text-[#DC2626] hover:text-[#B91C1C]"
                                                             onClick={() => handleRemoveSelected(item.id)}
+                                                            title="Remove"
                                                         >
-                                                            Remove
+                                                            ×
                                                         </button>
                                                     </li>
                                                 ))}
@@ -2824,18 +2804,14 @@ export default function ProjectOverviewPage() {
                                                                 key={activity.id}
                                                                 className="flex items-center justify-between"
                                                             >
-                                                                <span>• {activity.title}</span>
+                                                                <span className="text-xs">• {activity.title}</span>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleRemoveScheduledActivity(activity)}
-                                                                    className="
-                                                            inline-flex h-5 w-5 items-center justify-center
-                                                            rounded-full bg-[#DC2626] text-white text-xs
-                                                            hover:bg-[#B91C1C]
-                                                        "
+                                                                    className="text-lg text-[#DC2626] hover:text-[#B91C1C]"
                                                                     title="Remove activity"
                                                                 >
-                                                                    ✕
+                                                                    ×
                                                                 </button>
                                                             </li>
                                                         ))}
@@ -2852,34 +2828,35 @@ export default function ProjectOverviewPage() {
                                         <input
                                             type="text"
                                             placeholder="Custom activity name"
-                                            className="rounded-lg border px-2 py-1 text-sm border-[#E2D7C8] focus:border-[#177E89] focus:outline-none dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50"
+                                            className="rounded-lg border px-2 py-1 text-xs border-[#E2D7C8] focus:border-[#177E89] focus:outline-none dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50"
                                             value={customNameInput}
                                             onChange={(e) => setCustomNameInput(e.target.value)}
                                         />
                                         <button
                                             type="button"
                                             onClick={handleAddCustom}
-                                            className="rounded-full px-3 py-1 text-[11px] border border-[#177E89] text-[#177E89] bg-white hover:bg-[#EFF5F6] dark:border-[#FFC857] dark:text-[#FFC857] dark:bg-[#141B41] dark:hover:bg-[#1c284f]"
+                                            className="rounded-full px-3 py-1 text-xs border border-[#177E89] text-[#177E89] bg-white hover:bg-[#EFF5F6] dark:border-[#FFC857] dark:text-[#FFC857] dark:bg-[#141B41] dark:hover:bg-[#1c284f]"
                                         >
-                                            Add Custom
+                                            Add
                                         </button>
                                     </div>
 
-                                    <div className="flex gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={closeAddModal}
-                                            className="rounded-full px-3 py-1 text-[11px] border border-[#E2D7C8] text-[#141B41] bg-white hover:bg-[#FDFBF7] dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-100 dark:hover:bg-[#141B41]/80"
-                                        >
-                                            Cancel
-                                        </button>
+                                    {/* Stacked buttons: Next on top, Cancel below */}
+                                    <div className="flex flex-col gap-2">
                                         <button
                                             type="button"
                                             onClick={goToStep2}
                                             disabled={selectedCatalog.length === 0}
-                                            className="rounded-full px-3 py-1 text-[11px] font-medium bg-[#177E89] text-white hover:bg-[#145c65] disabled:opacity-50 disabled:cursor-not-allowed dark:bg-[#177E89] dark:text-white"
+                                            className="rounded-full px-4 py-1.5 text-xs font-medium bg-[#177E89] text-white hover:bg-[#145c65] disabled:opacity-50 disabled:cursor-not-allowed dark:bg-[#177E89] dark:text-white"
                                         >
                                             Next
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={closeAddModal}
+                                            className="rounded-full px-4 py-1.5 text-xs border border-[#E2D7C8] text-[#141B41] bg-white hover:bg-[#FDFBF7] dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-100 dark:hover:bg-[#141B41]/80"
+                                        >
+                                            Cancel
                                         </button>
                                     </div>
                                 </div>
