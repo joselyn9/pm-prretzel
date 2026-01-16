@@ -666,14 +666,14 @@ export default function DashboardPage() {
 
     // ---------- RENDER ----------
     return (
-        <div className="flex w-full justify-center px-3 md:px-8 py-6 md:py-8">
+        <div className="flex w-full justify-center px-0 sm:px-3 md:px-8 py-4 md:py-8">
             <div className="w-full max-w-6xl grid md:grid-cols-[2fr,1.5fr] gap-6">
                 {/* MAIN PANEL */}
                 <section
                     className="
-                        rounded-3xl p-6 shadow-xl flex flex-col gap-6
-                        border-2 border-[#E2D7C8] bg-white/95
-                        dark:border-2 dark:border-[#452103] dark:bg-[#141B41]/95
+                        rounded-2xl sm:rounded-3xl p-3 sm:p-6 shadow-xl flex flex-col gap-4 sm:gap-6
+                        border sm:border-2 border-[#E2D7C8] bg-white/95
+                        dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]/95
                     "
                 >
                     {/* Header row */}
@@ -816,8 +816,8 @@ export default function DashboardPage() {
                     <div
                         ref={addMainCardRef}
                         className="
-                            rounded-2xl p-4 border-2 border-[#E2D7C8] bg-white
-                            dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
+                            rounded-2xl p-3 sm:p-4 border sm:border-2 border-[#E2D7C8] bg-white
+                            dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]
                             flex flex-col gap-4
                         "
                     >
@@ -1198,8 +1198,8 @@ export default function DashboardPage() {
                     <div
                         ref={addMainCardRef}
                         className="
-                            rounded-2xl p-4 border-2 border-[#E2D7C8] bg-white
-                            dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
+                            rounded-2xl p-3 sm:p-4 border sm:border-2 border-[#E2D7C8] bg-white
+                            dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]
                             flex flex-col gap-3
                         "
                     >
