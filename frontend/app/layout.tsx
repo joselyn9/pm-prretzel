@@ -2,6 +2,7 @@
 import "./globals.css";
 import React from "react";
 import AuthWrapper from "@/components/auth-wrapper";
+import InstallPrompt from "@/components/install-prompt";
 
 export const metadata: Metadata = {
   title: "Project Pretzel",
@@ -29,7 +30,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#141B41",
+  themeColor: "#0f766e", // Teal-700 to match your app header
 };
 
 export default function RootLayout({
@@ -41,6 +42,7 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <AuthWrapper>{children}</AuthWrapper>
+        <InstallPrompt />
       </body>
     </html>
   );

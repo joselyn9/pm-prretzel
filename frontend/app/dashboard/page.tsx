@@ -831,89 +831,94 @@ export default function DashboardPage() {
                         </div>
 
                         {/* aligned headers */}
-                        <div className="grid gap-4 md:grid-cols-2 items-start">
-                            <div className="flex items-center justify-between">
-                                <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
-                                    On-time completion rate
-                                </p>
+                        <div className="mb-4">
+                            <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                                On-time completion rate
+                            </p>
+                        </div>
+
+                    </div>
+
+                    {/* LEFT: donut */}
+                    <div className="flex flex-col items-center justify-center gap-2 py-2">
+                        <div
+                            className="relative h-40 w-40 md:h-48 md:w-48 rounded-full shadow-md"
+                            style={{
+                                background: `conic-gradient(#177E89 0deg, #177E89 ${onTimeAngle}deg, #E2D7C8 ${onTimeAngle}deg, #E2D7C8 360deg)`,
+                            }}
+                        >
+                            <div className="absolute inset-3 rounded-full bg-white dark:bg-[#141B41] flex items-center justify-center">
+                                <span className="text-xl md:text-2xl font-semibold text-[#FC814A]">
+                                    {effectiveOnTime.toFixed(0)}%
+                                </span>
                             </div>
+                        </div>
 
-                            <div className="flex items-center justify-between">
-                                <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
-                                    Monthly project calendar
-                                </p>
+                        {onTimeAverage !== null && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                                Based on {onTimeChartData.length} project
+                                {onTimeChartData.length > 1 ? "s" : ""}.
+                            </p>
+                        )}
+                    </div>
 
-                                <div className="flex items-center gap-2 text-[11px]">
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setCurrentMonth((prev) => {
-                                                const d = new Date(prev);
-                                                d.setMonth(d.getMonth() - 1);
-                                                return d;
-                                            })
-                                        }
-                                        className="
+
+                    {/* Monthly project calendar section */}
+                    <div className="mt-6 space-y-4">
+                        {/* Calendar navigation */}
+                        <div className="flex items-center justify-between">
+                            <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                                Monthly project calendar
+                            </p>
+
+                            <div className="flex items-center gap-2 text-[11px]">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setCurrentMonth((prev) => {
+                                            const d = new Date(prev);
+                                            d.setMonth(d.getMonth() - 1);
+                                            return d;
+                                        })
+                                    }
+                                    className="
                                             h-6 w-6 flex items-center justify-center rounded-full
                                             border-2 border-[#E2D7C8] bg-white text-slate-600
                                             hover:bg-[#FDFBF7]
                                             dark:border-2 dark:border-slate-600 dark:bg-[#141B41] dark:text-slate-100
                                             dark:hover:bg-slate-800
                                         "
-                                    >
-                                        ‹
-                                    </button>
-                                    <span className="text-[11px] text-slate-700 dark:text-slate-200">
-                                        {currentMonth.toLocaleDateString(undefined, {
-                                            month: "long",
-                                            year: "numeric",
-                                        })}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setCurrentMonth((prev) => {
-                                                const d = new Date(prev);
-                                                d.setMonth(d.getMonth() + 1);
-                                                return d;
-                                            })
-                                        }
-                                        className="
-                                            h-6 w-6 flex items-center justify-center rounded-full
-                                            border-2 border-[#E2D7C8] bg-white text-slate-600
-                                            hover:bg-[#FDFBF7]
-                                            dark:border-2 dark:border-slate-600 dark:bg-[#141B41] dark:text-slate-100
-                                            dark:hover:bg-slate-800
-                                        "
-                                    >
-                                        ›
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* LEFT: donut */}
-                            <div className="flex flex-col items-center justify-center gap-2 py-2">
-                                <div
-                                    className="relative h-40 w-40 md:h-48 md:w-48 rounded-full shadow-md"
-                                    style={{
-                                        background: `conic-gradient(#177E89 0deg, #177E89 ${onTimeAngle}deg, #E2D7C8 ${onTimeAngle}deg, #E2D7C8 360deg)`,
-                                    }}
                                 >
-                                    <div className="absolute inset-3 rounded-full bg-white dark:bg-[#141B41] flex items-center justify-center">
-                                        <span className="text-xl md:text-2xl font-semibold text-[#FC814A]">
-                                            {effectiveOnTime.toFixed(0)}%
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {onTimeAverage !== null && (
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
-                                        Based on {onTimeChartData.length} project
-                                        {onTimeChartData.length > 1 ? "s" : ""}.
-                                    </p>
-                                )}
+                                    ‹
+                                </button>
+                                <span className="text-[11px] text-slate-700 dark:text-slate-200">
+                                    {currentMonth.toLocaleDateString(undefined, {
+                                        month: "long",
+                                        year: "numeric",
+                                    })}
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setCurrentMonth((prev) => {
+                                            const d = new Date(prev);
+                                            d.setMonth(d.getMonth() + 1);
+                                            return d;
+                                        })
+                                    }
+                                    className="
+                                            h-6 w-6 flex items-center justify-center rounded-full
+                                            border-2 border-[#E2D7C8] bg-white text-slate-600
+                                            hover:bg-[#FDFBF7]
+                                            dark:border-2 dark:border-slate-600 dark:bg-[#141B41] dark:text-slate-100
+                                            dark:hover:bg-slate-800
+                                        "
+                                >
+                                    ›
+                                </button>
                             </div>
 
+                            {/* Calendar grid */}
                             {/* RIGHT: calendar - Remove border on mobile for more space */}
                             <div className="flex flex-col gap-2 md:rounded-2xl md:border-2 md:border-[#E2D7C8] md:bg-white md:p-3 md:dark:border-[#452103] md:dark:bg-[#141B41]">
                                 <div className="grid grid-cols-7 gap-1 text-[10px] text-slate-500 dark:text-slate-400">

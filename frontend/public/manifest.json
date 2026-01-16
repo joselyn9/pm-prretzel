@@ -1,11 +1,11 @@
 {
-  "name": "Company & Project Copilot",
-  "short_name": "Copilot",
-  "description": "AI Assistant for portfolio-level project management",
+  "name": "Project Pretzel",
+  "short_name": "Pretzel",
+  "description": "Construction project management",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FDFBF7",
-  "theme_color": "#141B41",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e",
   "orientation": "portrait-primary",
   "icons": [
     {
