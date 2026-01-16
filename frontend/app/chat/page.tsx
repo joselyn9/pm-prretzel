@@ -190,10 +190,10 @@ export default function GlobalAssistantPage() {
     };
 
     return (
-        <div className="flex w-full justify-center px-3 md:px-8 py-6 md:py-8 bg-[#FDFBF7] dark:bg-[#141B41]">
+        <div className="fixed inset-0 flex flex-col bg-[#FDFBF7] dark:bg-[#141B41] overflow-hidden pt-16">
             <div
                 className="
-          w-full max-w-5xl flex flex-col overflow-hidden shadow-xl
+          w-full max-w-5xl mx-auto flex flex-col min-h-0 overflow-hidden shadow-xl
           rounded-3xl border bg-white
           border-[#E2D7C8]
           dark:border-[#452103] dark:bg-[#141B41]/95
@@ -202,70 +202,87 @@ export default function GlobalAssistantPage() {
                 {/* Header */}
                 <header
                     className="
-            px-5 py-4 flex items-center justify-between
+            px-5 py-4
             border-b border-[#E2D7C8] bg-white/95
             dark:border-[#452103] dark:bg-[#141B41]
           "
                 >
-                    <div>
-                        <p className="text-[10px] uppercase tracking-[0.2em] text-[#452103]/80 dark:text-[#FFC857]/80">
-                            AI Assistant
-                        </p>
+                    {/* Keep vertical space where AI ASSISTANT was */}
+                    <div className="h-3"></div>
+
+                    {/* Title and Translate on same line */}
+                    <div className="flex items-center justify-between mb-2">
                         <h1 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
-                            Company & Project Copilot
+                            Project Copilot
                         </h1>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
-                            Ask high-level questions across all projects: risks, summaries,
-                            materials, timelines, and more. Use project views for
-                            job-specific channels and tools.
-                        </p>
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs text-slate-600 dark:text-slate-400"></span>                            <select
+                                className="
+                                    rounded-lg border border-[#E2D7C8] bg-white px-2 py-1 text-xs
+                                    dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50
+                                "
+                                value={targetLanguage}
+                                onChange={(e) =>
+                                    setTargetLanguage(e.target.value as LanguageCode)
+                                }
+                            >
+                                {LANGUAGE_OPTIONS.map((lang) => (
+                                    <option key={lang.code} value={lang.code}>
+                                        {lang.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                        <label className="text-[11px] text-slate-600 dark:text-slate-300">
-                            Translate to
-                        </label>
-                        <select
-                            className="
-                                rounded-lg border border-[#E2D7C8] bg-white px-2 py-1 text-xs
-                                dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-50
-                            "
-                            value={targetLanguage}
-                            onChange={(e) =>
-                                setTargetLanguage(e.target.value as LanguageCode)
-                            }
-                        >
-                            {LANGUAGE_OPTIONS.map((lang) => (
-                                <option key={lang.code} value={lang.code}>
-                                    {lang.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+
+                    {/* Description spans full width */}
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                        Ask high-level questions across all projects: risks, summaries,
+                        materials, timelines, and more.
+                    </p>
                 </header>
 
                 {/* Messages */}
                 <div
                     ref={scrollRef}
                     className="
-            flex-1 px-4 md:px-5 py-4 space-y-3 overflow-y-auto
+            flex-1 min-h-0 px-4 md:px-5 py-4 space-y-3 overflow-y-auto
             bg-[#FDFBF7] 
             dark:bg-gradient-to-b dark:from-[#141B41] dark:to-[#141B41]
           "
                 >
                     {messages.length === 0 && (
-                        <div className="mt-8 text-center text-sm text-slate-600 dark:text-slate-400">
-                            <p className="font-medium text-[#141B41] dark:text-slate-100 mb-1">
-                                How can I help at the portfolio level?
-                            </p>
-                            <p>
-                                Ask about project statuses, risk hot spots, material usage, or
-                                where to focus next.
-                            </p>
-                            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                Examples: “Which projects look at risk?” • “Summarize today&apos;s
-                                updates per subdivision.” • “What inspections are coming up
-                                soon?”
-                            </p>
+                        <div className="flex items-center justify-center min-h-[400px]">
+                            <div className="max-w-lg mx-auto px-6">
+                                {/* Main prompt card */}
+                                <div className="bg-white dark:bg-[#141B41] rounded-2xl shadow-lg border border-[#E2D7C8] dark:border-[#452103] p-6 mb-6">
+                                    <h2 className="text-lg font-semibold text-[#141B41] dark:text-slate-100 mb-3">
+                                        How can I help at the portfolio level?
+                                    </h2>
+                                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                                        Ask about project statuses, risk hot spots, material usage, or
+                                        where to focus next.
+                                    </p>
+                                </div>
+
+                                {/* Examples section */}
+                                <div className="space-y-2">
+                                    <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-3">
+                                        Example Questions
+                                    </p>
+                                    <div className="space-y-2">
+                                        <div className="bg-slate-50 dark:bg-[#141B41]/50 rounded-lg px-4 py-3 text-xs text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#452103]/30">
+                                            "Which projects look at risk?"
+                                        </div>
+                                        <div className="bg-slate-50 dark:bg-[#141B41]/50 rounded-lg px-4 py-3 text-xs text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#452103]/30">
+                                            "Summarize today's updates per project."
+                                        </div>
+                                        <div className="bg-slate-50 dark:bg-[#141B41]/50 rounded-lg px-4 py-3 text-xs text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#452103]/30">
+                                            "Was there any team members on site today?"
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     )}
 
@@ -349,7 +366,7 @@ export default function GlobalAssistantPage() {
                 {/* Input */}
                 <footer
                     className="
-            px-4 md:px-5 py-3 flex gap-2 items-center
+            px-4 md:px-5 pt-3 pb-20 md:pb-3 flex gap-2 items-center
             border-t border-[#E2D7C8] bg-white/95
             dark:border-[#452103] dark:bg-[#141B41]
           "
@@ -357,12 +374,12 @@ export default function GlobalAssistantPage() {
                     <input
                         type="text"
                         className="
-              flex-1 rounded-2xl px-4 py-2 text-sm
+              flex-1 rounded-2xl px-4 py-4 text-sm
               border border-[#E2D7C8] bg-white text-[#141B41] placeholder:text-slate-400
               focus:outline-none focus:ring-2 focus:ring-[#177E89]/40
               dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-100 dark:placeholder:text-slate-500
             "
-                        placeholder="Ask the AI about your projects, portfolio, risks, or priorities…"
+                        placeholder="Ask your AI Assistant"
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                         onKeyDown={handleKeyDown}
@@ -371,7 +388,7 @@ export default function GlobalAssistantPage() {
                         onClick={handleSend}
                         disabled={isLoading || !input.trim()}
                         className="
-              inline-flex items-center justify-center rounded-2xl px-4 py-2 text-sm font-semibold shadow-md
+              inline-flex items-center justify-center rounded-2xl px-4 py-4 text-sm font-semibold shadow-md
               bg-[#FFC857] text-[#141B41] hover:bg-[#FC814A]
               disabled:opacity-60 disabled:cursor-not-allowed
               transition-colors
@@ -384,4 +401,3 @@ export default function GlobalAssistantPage() {
         </div>
     );
 }
-

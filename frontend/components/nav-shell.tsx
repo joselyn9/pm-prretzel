@@ -29,7 +29,7 @@ type NavItem = {
 const navItems: NavItem[] = [
     { href: "/dashboard", label: "Dashboard", icon: <Home size={18} /> },
     { href: "/projects", label: "Projects", icon: <FolderKanban size={18} /> },
-    { href: "/chat", label: "AI Assistant", icon: <Bot size={18} /> },
+    { href: "/chat", label: "Assistant", icon: <Bot size={18} /> },
     { href: "/scheduling", label: "Scheduling", icon: <Wrench size={18} /> },
     { href: "/budgeting", label: "Budgeting", icon: <DollarSign size={18} /> },
 ];
