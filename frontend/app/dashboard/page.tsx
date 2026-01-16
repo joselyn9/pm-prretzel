@@ -14,8 +14,6 @@ import {
     type ActivityCompletion,
 } from "@/app/lib/apiClient";
 import { API_BASE_URL } from "@/app/lib/config";
-import { projectShutdown } from "next/dist/build/swc/generated-native";
-
 
 type Role =
     | "ProjectManager"
@@ -69,7 +67,6 @@ export type TeamActivityItem = {
     accent_color: string; // "#177E89"
 };
 
-
 interface PendingCompletionWithDetails extends ActivityCompletion {
     project_id?: string;
     activity_name?: string;
@@ -109,8 +106,6 @@ function statusToColor(status: unknown) {
     }
 }
 
-
-// Helper for status chip styling
 // Helper for status chip styling - SMART VERSION
 function getStatusChip(
     status?: string,
@@ -119,9 +114,14 @@ function getStatusChip(
 ) {
     const s = status?.toLowerCase() ?? "";
 
-    // DELAYED - Check for blocking issues first
-    if (s.includes("paused") || s.includes("hold") || s.includes("blocked") ||
-        s.includes("delayed") || s.includes("permit") || s.includes("issue")) {
+    if (
+        s.includes("paused") ||
+        s.includes("hold") ||
+        s.includes("blocked") ||
+        s.includes("delayed") ||
+        s.includes("permit") ||
+        s.includes("issue")
+    ) {
         return {
             label: "Delayed",
             className:
@@ -129,11 +129,12 @@ function getStatusChip(
         };
     }
 
-    // Calculate status based on metrics if we have the data
-    if (completionPct !== null && completionPct !== undefined &&
-        daysRemaining !== null && daysRemaining !== undefined) {
-
-        // PAST DUE - No days remaining and not 100% complete
+    if (
+        completionPct !== null &&
+        completionPct !== undefined &&
+        daysRemaining !== null &&
+        daysRemaining !== undefined
+    ) {
         if (daysRemaining <= 0 && completionPct < 100) {
             return {
                 label: "Past Due",
@@ -142,13 +143,7 @@ function getStatusChip(
             };
         }
 
-        // BEHIND - Under 50% progress with over 50% time remaining
-        // Calculate time used percentage
-        // We need total days for this calculation, but we can infer from remaining
-        // If days remaining > 0, we can check if progress is lagging
         if (completionPct < 50 && daysRemaining > 0) {
-            // If progress is significantly behind where it should be
-            // This is a simplified check - you might want to calculate based on total project duration
             return {
                 label: "Behind",
                 className:
@@ -157,7 +152,6 @@ function getStatusChip(
         }
     }
 
-    // Check for "at risk" in status string
     if (s.includes("risk")) {
         return {
             label: "At Risk",
@@ -166,7 +160,6 @@ function getStatusChip(
         };
     }
 
-    // DEFAULT - On Track
     return {
         label: "On Track",
         className:
@@ -241,15 +234,6 @@ function getDaysInMonth(year: number, monthIndex: number): number {
     return new Date(year, monthIndex + 1, 0).getDate();
 }
 
-function normalizeHex(color?: string | null, fallback = "#141B41") {
-    if (!color) return fallback;
-    const c = color.trim();
-    if (c.startsWith("#")) return c;
-    // if API returns "177E89" -> "#177E89"
-    if (/^[0-9a-fA-F]{6}$/.test(c)) return `#${c}`;
-    return fallback;
-}
-
 function hexToRgba(hex: string, alpha: number) {
     const h = hex.replace("#", "");
     const r = parseInt(h.slice(0, 2), 16);
@@ -258,7 +242,6 @@ function hexToRgba(hex: string, alpha: number) {
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-
 const PROJECT_COLORS = ["#177E89", "#FFC857", "#FC814A", "#141B41", "#452103"];
 
 export default function DashboardPage() {
@@ -266,7 +249,6 @@ export default function DashboardPage() {
     const { permissions } = baseUser;
     const isPM = baseUser.role === "ProjectManager";
     const router = useRouter();
-    const apiBase = API_BASE_URL;
 
     const [userName, setUserName] = useState<string>(baseUser.name);
     const [projects, setProjects] = useState<ProjectWithDates[]>([]);
@@ -275,7 +257,6 @@ export default function DashboardPage() {
     const [teamActivity, setTeamActivity] = useState<TeamActivityItem[]>([]);
     const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
 
-    // 🆕 NEW: Pending completions state
     const [pendingCompletions, setPendingCompletions] = useState<PendingCompletionWithDetails[]>([]);
     const [loadingCompletions, setLoadingCompletions] = useState(false);
 
@@ -297,17 +278,15 @@ export default function DashboardPage() {
     const getProjectKey = (p: ProjectWithDates, fallback: string | number) =>
         ((p as any).project_id ?? (p as any).id ?? fallback) as string | number;
 
-    // Load current user for greeting (wire to real auth)
     useEffect(() => {
         let cancelled = false;
 
         async function loadUser() {
             try {
-                const apiBase = API_BASE_URL;
                 const token = getToken();
                 if (!token) return;
 
-                const res = await fetch(`${apiBase}/api/auth/me`, {
+                const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
                     headers: { Authorization: `Bearer ${token}` },
                 });
 
@@ -316,8 +295,7 @@ export default function DashboardPage() {
                 const data: MeResponse = await res.json();
                 if (cancelled) return;
 
-                const raw =
-                    data.full_name || data.name || data.email || baseUser.name;
+                const raw = data.full_name || data.name || data.email || baseUser.name;
                 const first = raw.split(" ")[0] || raw;
                 setUserName(first);
             } catch {
@@ -331,7 +309,6 @@ export default function DashboardPage() {
         };
     }, [baseUser.name]);
 
-    // 🔌 Load real projects for the current user
     useEffect(() => {
         const token = getToken();
         if (!token) {
@@ -364,13 +341,10 @@ export default function DashboardPage() {
         };
     }, [router]);
 
-    // 🆕 NEW: Load pending completions for owned projects
     useEffect(() => {
         if (projects.length === 0) return;
 
-        // Filter to only owned projects
         const ownedProjects = projects.filter((p) => p.is_owner === true);
-
         if (ownedProjects.length === 0) return;
 
         let cancelled = false;
@@ -387,7 +361,6 @@ export default function DashboardPage() {
 
                         const pending = await getPendingCompletions(String(projectId));
 
-                        // Add project context to each completion
                         const withContext = pending.map((p) => ({
                             ...p,
                             project_name: project.project_name,
@@ -395,11 +368,7 @@ export default function DashboardPage() {
 
                         allPending.push(...withContext);
                     } catch (err) {
-                        // Silently fail for individual projects
-                        console.error(
-                            `Failed to load completions for project ${(project as any).project_id}`,
-                            err
-                        );
+                        console.error(`Failed to load completions for project ${(project as any).project_id}`, err);
                     }
                 }
 
@@ -419,7 +388,6 @@ export default function DashboardPage() {
         };
     }, [projects]);
 
-    // 🧵 Team activity
     useEffect(() => {
         const token = getToken();
         if (!token) return;
@@ -428,8 +396,7 @@ export default function DashboardPage() {
 
         async function loadActivity() {
             try {
-                const apiBase = API_BASE_URL;
-                const res = await fetch(`${apiBase}/api/activity/recent`, {
+                const res = await fetch(`${API_BASE_URL}/api/activity/recent`, {
                     headers: { Authorization: `Bearer ${token}` },
                 });
                 if (!res.ok) {
@@ -454,7 +421,6 @@ export default function DashboardPage() {
         };
     }, []);
 
-    // Map project_id -> color (stable)
     const projectColorMap = useMemo(() => {
         const map = new Map<string | number, string>();
         projects.forEach((p, idx) => {
@@ -464,14 +430,11 @@ export default function DashboardPage() {
         return map;
     }, [projects]);
 
-    // On-time completion scores per project
     const onTimeChartData = projects
         .map((p, idx) => {
             const start = parseISODate(p.start_date ?? null);
             const end = parseISODate(p.end_date ?? null);
-            const completion =
-                parseISODate(p.completion_date ?? null) ??
-                parseISODate(p.end_date ?? null);
+            const completion = parseISODate(p.completion_date ?? null) ?? parseISODate(p.end_date ?? null);
 
             if (!start || !end || !completion) return null;
 
@@ -488,19 +451,12 @@ export default function DashboardPage() {
 
     const onTimeAverage =
         onTimeChartData.length > 0
-            ? Number(
-                (
-                    onTimeChartData.reduce((sum, p) => sum + p.score, 0) /
-                    onTimeChartData.length
-                ).toFixed(2)
-            )
+            ? Number((onTimeChartData.reduce((sum, p) => sum + p.score, 0) / onTimeChartData.length).toFixed(2))
             : null;
 
-    // Circular graph should always display; default to 100 when no data
     const effectiveOnTime = onTimeAverage ?? 100;
     const onTimeAngle = (effectiveOnTime / 100) * 360;
 
-    // Active projects
     const activeProjects = projects.filter((p) => {
         const status = (p.status ?? "").toString().toLowerCase();
         if (!status) return true;
@@ -515,11 +471,7 @@ export default function DashboardPage() {
     const startWeekday = firstOfMonth.getDay(); // 0=Sun
     const todayStr = formatYMD(new Date());
 
-    const calendarDays: {
-        date: Date;
-        ymd: string;
-        projects: ProjectWithDates[];
-    }[] = [];
+    const calendarDays: { date: Date; ymd: string; projects: ProjectWithDates[] }[] = [];
 
     for (let d = 1; d <= daysInMonth; d++) {
         const date = new Date(year, monthIndex, d);
@@ -527,18 +479,16 @@ export default function DashboardPage() {
 
         const projectsForDay = projects.filter((p) => {
             const scheduled =
-                parseISODate(p.scheduled_date ?? null) ??
-                parseISODate((p as any).actual_start_date ?? p.start_date ?? null);
+                parseISODate(p.scheduled_date ?? null) ?? parseISODate((p as any).actual_start_date ?? p.start_date ?? null);
 
             const end = parseISODate((p as any).actual_end_date ?? p.end_date ?? null);
 
             if (!scheduled || !end) return false;
 
-            const dayYmd = ymd;
             const schedYmd = formatYMD(scheduled);
             const endYmd = formatYMD(end);
 
-            return dayYmd >= schedYmd && dayYmd <= endYmd;
+            return ymd >= schedYmd && ymd <= endYmd;
         });
 
         calendarDays.push({ date, ymd, projects: projectsForDay });
@@ -607,13 +557,11 @@ export default function DashboardPage() {
 
     const activityOrder: ActivityType[] = ["Scheduled", "Start", "End", "Completion"];
     todayActivities.sort((a, b) => {
-        const tDiff =
-            activityOrder.indexOf(a.type) - activityOrder.indexOf(b.type);
+        const tDiff = activityOrder.indexOf(a.type) - activityOrder.indexOf(b.type);
         if (tDiff !== 0) return tDiff;
         return a.projectName.localeCompare(b.projectName);
     });
 
-    // -------- GSAP: animate cards in (and subtle hover) --------
     useEffect(() => {
         if (loading) return;
 
@@ -664,17 +612,16 @@ export default function DashboardPage() {
         });
     };
 
-    // ---------- RENDER ----------
     return (
         <div className="flex w-full justify-center px-0 sm:px-3 md:px-8 py-4 md:py-8">
             <div className="w-full max-w-6xl grid md:grid-cols-[2fr,1.5fr] gap-6">
                 {/* MAIN PANEL */}
                 <section
                     className="
-                        rounded-2xl sm:rounded-3xl p-3 sm:p-6 shadow-xl flex flex-col gap-4 sm:gap-6
-                        border sm:border-2 border-[#E2D7C8] bg-white/95
-                        dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]/95
-                    "
+            rounded-2xl sm:rounded-3xl p-3 sm:p-6 shadow-xl flex flex-col gap-4 sm:gap-6
+            border sm:border-2 border-[#E2D7C8] bg-white/95
+            dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]/95
+          "
                 >
                     {/* Header row */}
                     <div className="flex items-start justify-between gap-4">
@@ -683,39 +630,30 @@ export default function DashboardPage() {
                                 Welcome back, {userName}
                             </p>
                             <h2 className="text-lg font-semibold text-[#141B41] dark:text-slate-50">
-                                {isPM
-                                    ? "Project Manager Dashboard"
-                                    : "Your Project Dashboard"}
+                                {isPM ? "Project Manager Dashboard" : "Your Project Dashboard"}
                             </h2>
                             <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-                                High-level performance, schedule, and today&apos;s
-                                activity across your projects.
+                                High-level performance, schedule, and today&apos;s activity across your projects.
                             </p>
                             {error && (
-                                <p className="mt-2 text-[11px] text-[#FC814A] dark:text-[#FC814A]">
-                                    {error}
-                                </p>
+                                <p className="mt-2 text-[11px] text-[#FC814A] dark:text-[#FC814A]">{error}</p>
                             )}
                         </div>
 
-                        {/* Weather (pollen color) */}
                         <div className="flex flex-col items-end gap-2 text-[#FFC857]">
-                            <ProjectWeatherBadge
-                                lat={projects[0]?.latitude ?? null}
-                                lon={projects[0]?.longitude ?? null}
-                            />
+                            <ProjectWeatherBadge lat={projects[0]?.latitude ?? null} lon={projects[0]?.longitude ?? null} />
                         </div>
                     </div>
 
-                    {/* 🆕 NEW: Pending Completions Widget */}
+                    {/* Pending Completions */}
                     {pendingCompletions.length > 0 && (
                         <div
                             ref={addMainCardRef}
                             className="
-                                rounded-2xl p-4 border-2 border-[#FFC857] bg-[#FFF6F0]
-                                dark:border-2 dark:border-[#FFC857]/60 dark:bg-[#452103]/30
-                                flex flex-col gap-3
-                            "
+                rounded-2xl p-4 border-2 border-[#FFC857] bg-[#FFF6F0]
+                dark:border-2 dark:border-[#FFC857]/60 dark:bg-[#452103]/30
+                flex flex-col gap-3
+              "
                         >
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-3">
@@ -750,13 +688,13 @@ export default function DashboardPage() {
                                         <div
                                             key={completion.id}
                                             className="
-                                                flex items-center justify-between p-3 rounded-xl
-                                                border-2 border-[#E2D7C8] bg-white
-                                                hover:bg-[#FDFBF7]
-                                                dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
-                                                dark:hover:bg-[#1c284f]
-                                                transition-colors cursor-pointer
-                                            "
+                        flex items-center justify-between p-3 rounded-xl
+                        border-2 border-[#E2D7C8] bg-white
+                        hover:bg-[#FDFBF7]
+                        dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
+                        dark:hover:bg-[#1c284f]
+                        transition-colors cursor-pointer
+                      "
                                             onClick={() => {
                                                 router.push(`/projects/${completion.project_id}`);
                                             }}
@@ -782,26 +720,23 @@ export default function DashboardPage() {
                                                     <Clock className="w-3 h-3" />
                                                     <span>
                                                         Submitted{" "}
-                                                        {new Date(completion.submitted_at).toLocaleDateString(
-                                                            "en-US",
-                                                            {
-                                                                month: "short",
-                                                                day: "numeric",
-                                                                hour: "numeric",
-                                                                minute: "2-digit",
-                                                            }
-                                                        )}
+                                                        {new Date(completion.submitted_at).toLocaleDateString("en-US", {
+                                                            month: "short",
+                                                            day: "numeric",
+                                                            hour: "numeric",
+                                                            minute: "2-digit",
+                                                        })}
                                                     </span>
                                                 </div>
                                             </div>
                                             <button
                                                 className="
-                                                    px-3 py-1.5 rounded-lg text-[11px] font-medium
-                                                    bg-[#177E89] text-white
-                                                    hover:bg-[#145c65]
-                                                    dark:bg-[#177E89] dark:text-white
-                                                    transition-colors
-                                                "
+                          px-3 py-1.5 rounded-lg text-[11px] font-medium
+                          bg-[#177E89] text-white
+                          hover:bg-[#145c65]
+                          dark:bg-[#177E89] dark:text-white
+                          transition-colors
+                        "
                                             >
                                                 Review →
                                             </button>
@@ -816,10 +751,10 @@ export default function DashboardPage() {
                     <div
                         ref={addMainCardRef}
                         className="
-                            rounded-2xl p-3 sm:p-4 border sm:border-2 border-[#E2D7C8] bg-white
-                            dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]
-                            flex flex-col gap-4
-                        "
+              rounded-2xl p-3 sm:p-4 border sm:border-2 border-[#E2D7C8] bg-white
+              dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]
+              flex flex-col gap-4
+            "
                     >
                         <div>
                             <h3 className="text-xs font-semibold text-[#141B41] dark:text-slate-100">
@@ -830,187 +765,181 @@ export default function DashboardPage() {
                             </p>
                         </div>
 
-                        {/* aligned headers */}
-                        <div className="mb-4">
-                            <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
-                                On-time completion rate
-                            </p>
-                        </div>
+                        <div className="flex flex-col md:flex-row gap-4">
+                            {/* LEFT: donut */}
+                            <div className="flex flex-col items-center justify-center gap-2 py-2 md:w-[220px]">
+                                <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                                    On-time completion rate
+                                </p>
 
-                    </div>
-
-                    {/* LEFT: donut */}
-                    <div className="flex flex-col items-center justify-center gap-2 py-2">
-                        <div
-                            className="relative h-40 w-40 md:h-48 md:w-48 rounded-full shadow-md"
-                            style={{
-                                background: `conic-gradient(#177E89 0deg, #177E89 ${onTimeAngle}deg, #E2D7C8 ${onTimeAngle}deg, #E2D7C8 360deg)`,
-                            }}
-                        >
-                            <div className="absolute inset-3 rounded-full bg-white dark:bg-[#141B41] flex items-center justify-center">
-                                <span className="text-xl md:text-2xl font-semibold text-[#FC814A]">
-                                    {effectiveOnTime.toFixed(0)}%
-                                </span>
-                            </div>
-                        </div>
-
-                        {onTimeAverage !== null && (
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
-                                Based on {onTimeChartData.length} project
-                                {onTimeChartData.length > 1 ? "s" : ""}.
-                            </p>
-                        )}
-                    </div>
-
-
-                    {/* Monthly project calendar section */}
-                    <div className="mt-6 space-y-4">
-                        {/* Calendar navigation */}
-                        <div className="flex items-center justify-between">
-                            <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
-                                Monthly project calendar
-                            </p>
-
-                            <div className="flex items-center gap-2 text-[11px]">
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setCurrentMonth((prev) => {
-                                            const d = new Date(prev);
-                                            d.setMonth(d.getMonth() - 1);
-                                            return d;
-                                        })
-                                    }
-                                    className="
-                                            h-6 w-6 flex items-center justify-center rounded-full
-                                            border-2 border-[#E2D7C8] bg-white text-slate-600
-                                            hover:bg-[#FDFBF7]
-                                            dark:border-2 dark:border-slate-600 dark:bg-[#141B41] dark:text-slate-100
-                                            dark:hover:bg-slate-800
-                                        "
+                                <div
+                                    className="relative h-40 w-40 md:h-44 md:w-44 rounded-full shadow-md"
+                                    style={{
+                                        background: `conic-gradient(#177E89 0deg, #177E89 ${onTimeAngle}deg, #E2D7C8 ${onTimeAngle}deg, #E2D7C8 360deg)`,
+                                    }}
                                 >
-                                    ‹
-                                </button>
-                                <span className="text-[11px] text-slate-700 dark:text-slate-200">
-                                    {currentMonth.toLocaleDateString(undefined, {
-                                        month: "long",
-                                        year: "numeric",
-                                    })}
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setCurrentMonth((prev) => {
-                                            const d = new Date(prev);
-                                            d.setMonth(d.getMonth() + 1);
-                                            return d;
-                                        })
-                                    }
-                                    className="
-                                            h-6 w-6 flex items-center justify-center rounded-full
-                                            border-2 border-[#E2D7C8] bg-white text-slate-600
-                                            hover:bg-[#FDFBF7]
-                                            dark:border-2 dark:border-slate-600 dark:bg-[#141B41] dark:text-slate-100
-                                            dark:hover:bg-slate-800
-                                        "
-                                >
-                                    ›
-                                </button>
-                            </div>
-
-                            {/* Calendar grid */}
-                            {/* RIGHT: calendar - Remove border on mobile for more space */}
-                            <div className="flex flex-col gap-2 md:rounded-2xl md:border-2 md:border-[#E2D7C8] md:bg-white md:p-3 md:dark:border-[#452103] md:dark:bg-[#141B41]">
-                                <div className="grid grid-cols-7 gap-1 text-[10px] text-slate-500 dark:text-slate-400">
-                                    <div>Sun</div>
-                                    <div>Mon</div>
-                                    <div>Tue</div>
-                                    <div>Wed</div>
-                                    <div>Thu</div>
-                                    <div>Fri</div>
-                                    <div>Sat</div>
+                                    <div className="absolute inset-3 rounded-full bg-white dark:bg-[#141B41] flex items-center justify-center">
+                                        <span className="text-xl md:text-2xl font-semibold text-[#FC814A]">
+                                            {effectiveOnTime.toFixed(0)}%
+                                        </span>
+                                    </div>
                                 </div>
 
-                                <div className="grid grid-cols-7 gap-1 text-[10px]">
-                                    {blanksBefore.map((i) => (
-                                        <div key={`blank-${i}`} />
-                                    ))}
+                                {onTimeAverage !== null && (
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                                        Based on {onTimeChartData.length} project
+                                        {onTimeChartData.length > 1 ? "s" : ""}.
+                                    </p>
+                                )}
+                            </div>
 
-                                    {calendarDays.map((day) => {
-                                        const isToday = day.ymd === todayStr;
+                            {/* RIGHT: calendar (full width on mobile) */}
+                            <div className="flex-1 w-full">
+                                {/* ✅ FIX: put label + month nav ABOVE the calendar, then calendar stretches */}
+                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                    <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
+                                        fMmonthly project calendar
+                                    </p>
 
-                                        return (
-                                            <div
-                                                key={day.ymd}
-                                                className={`
-        min-h-[60px] rounded-md border-2 p-1 flex flex-col
-        ${isToday
-                                                        ? "border-[#FC814A] bg-[#FFF6F0]"
-                                                        : "border-[#E2D7C8] bg-white dark:border-slate-700 dark:bg-[#141B41]"
-                                                    }
-      `}
-                                            >
-                                                <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-100">
-                                                    {day.date.getDate()}
-                                                </span>
+                                    <div className="flex items-center gap-2 text-[11px]">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setCurrentMonth((prev) => {
+                                                    const d = new Date(prev);
+                                                    d.setMonth(d.getMonth() - 1);
+                                                    return d;
+                                                })
+                                            }
+                                            className="
+                        h-7 w-7 flex items-center justify-center rounded-full
+                        border-2 border-[#E2D7C8] bg-white text-slate-600
+                        hover:bg-[#FDFBF7]
+                        dark:border-2 dark:border-slate-600 dark:bg-[#141B41] dark:text-slate-100
+                        dark:hover:bg-slate-800
+                      "
+                                            aria-label="Previous month"
+                                        >
+                                            ‹
+                                        </button>
 
-                                                {/* Dots only (no top bars) */}
-                                                <div className="mt-1 flex flex-wrap items-center gap-1">
-                                                    {day.projects.slice(0, 6).map((p, idx) => {
-                                                        const k = getProjectKey(p, `${day.ymd}-${idx}`);
-                                                        const color = projectColorMap.get(k) ?? "#141B41";
-                                                        const name = p.project_name ?? `Project ${idx + 1}`;
+                                        <span className="text-[11px] text-slate-700 dark:text-slate-200">
+                                            {currentMonth.toLocaleDateString(undefined, {
+                                                month: "long",
+                                                year: "numeric",
+                                            })}
+                                        </span>
 
-                                                        return (
-                                                            <span
-                                                                key={`dot-${day.ymd}-${k}`}
-                                                                className={`h-2.5 w-2.5 rounded-full border border-white/70 dark:border-[#141B41]/60 ${isToday ? "ring-2 ring-[#FC814A]/40" : ""
-                                                                    }`}
-                                                                style={{ backgroundColor: color }}
-                                                                title={name}
-                                                            />
-                                                        );
-                                                    })}
-
-                                                    {day.projects.length > 6 && (
-                                                        <span className="text-[9px] text-slate-500 dark:text-slate-400 ml-1">
-                                                            +{day.projects.length - 6}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setCurrentMonth((prev) => {
+                                                    const d = new Date(prev);
+                                                    d.setMonth(d.getMonth() + 1);
+                                                    return d;
+                                                })
+                                            }
+                                            className="
+                        h-7 w-7 flex items-center justify-center rounded-full
+                        border-2 border-[#E2D7C8] bg-white text-slate-600
+                        hover:bg-[#FDFBF7]
+                        dark:border-2 dark:border-slate-600 dark:bg-[#141B41] dark:text-slate-100
+                        dark:hover:bg-slate-800
+                      "
+                                            aria-label="Next month"
+                                        >
+                                            ›
+                                        </button>
+                                    </div>
                                 </div>
 
-                                {projects.length > 0 && (
-                                    <div className="mt-2 flex flex-wrap gap-2 text-[9px]">
-                                        {projects.slice(0, 6).map((p, idx) => {
-                                            const key = getProjectKey(p, idx);
-                                            const color = projectColorMap.get(key) ?? "#141B41";
+                                <div className="mt-2 w-full flex flex-col gap-2 md:rounded-2xl md:border-2 md:border-[#E2D7C8] md:bg-white md:p-3 md:dark:border-[#452103] md:dark:bg-[#141B41]">
+                                    <div className="grid grid-cols-7 gap-1 text-[10px] text-slate-500 dark:text-slate-400">
+                                        <div>Sun</div>
+                                        <div>Mon</div>
+                                        <div>Tue</div>
+                                        <div>Wed</div>
+                                        <div>Thu</div>
+                                        <div>Fri</div>
+                                        <div>Sat</div>
+                                    </div>
+
+                                    <div className="grid grid-cols-7 gap-1 text-[10px]">
+                                        {blanksBefore.map((i) => (
+                                            <div key={`blank-${i}`} />
+                                        ))}
+
+                                        {calendarDays.map((day) => {
+                                            const isToday = day.ymd === todayStr;
+
                                             return (
-                                                <span
-                                                    key={`legend-${key}`}
-                                                    className="inline-flex items-center gap-1 rounded-full px-2 py-1 bg-[#FDFBF7] border-2 border-[#E2D7C8] dark:bg-[#141B41] dark:border-slate-700"
+                                                <div
+                                                    key={day.ymd}
+                                                    className={`
+                            min-h-[60px] rounded-md border-2 p-1 flex flex-col
+                            ${isToday
+                                                            ? "border-[#FC814A] bg-[#FFF6F0]"
+                                                            : "border-[#E2D7C8] bg-white dark:border-slate-700 dark:bg-[#141B41]"
+                                                        }
+                          `}
                                                 >
-                                                    <span
-                                                        className="h-2 w-2 rounded-full"
-                                                        style={{ backgroundColor: color }}
-                                                    />
-                                                    <span className="max-w-[120px] truncate text-slate-700 dark:text-slate-100">
-                                                        {p.project_name}
+                                                    <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-100">
+                                                        {day.date.getDate()}
                                                     </span>
-                                                </span>
+
+                                                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                                                        {day.projects.slice(0, 6).map((p, idx) => {
+                                                            const k = getProjectKey(p, `${day.ymd}-${idx}`);
+                                                            const color = projectColorMap.get(k) ?? "#141B41";
+                                                            const name = p.project_name ?? `Project ${idx + 1}`;
+
+                                                            return (
+                                                                <span
+                                                                    key={`dot-${day.ymd}-${k}`}
+                                                                    className={`h-2.5 w-2.5 rounded-full border border-white/70 dark:border-[#141B41]/60 ${isToday ? "ring-2 ring-[#FC814A]/40" : ""
+                                                                        }`}
+                                                                    style={{ backgroundColor: color }}
+                                                                    title={name}
+                                                                />
+                                                            );
+                                                        })}
+
+                                                        {day.projects.length > 6 && (
+                                                            <span className="text-[9px] text-slate-500 dark:text-slate-400 ml-1">
+                                                                +{day.projects.length - 6}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
                                             );
                                         })}
-                                        {projects.length > 6 && (
-                                            <span className="text-[9px] text-slate-500 dark:text-slate-400">
-                                                +{projects.length - 6} more
-                                            </span>
-                                        )}
                                     </div>
-                                )}
+
+                                    {projects.length > 0 && (
+                                        <div className="mt-2 flex flex-wrap gap-2 text-[9px]">
+                                            {projects.slice(0, 6).map((p, idx) => {
+                                                const key = getProjectKey(p, idx);
+                                                const color = projectColorMap.get(key) ?? "#141B41";
+                                                return (
+                                                    <span
+                                                        key={`legend-${key}`}
+                                                        className="inline-flex items-center gap-1 rounded-full px-2 py-1 bg-[#FDFBF7] border-2 border-[#E2D7C8] dark:bg-[#141B41] dark:border-slate-700"
+                                                    >
+                                                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+                                                        <span className="max-w-[120px] truncate text-slate-700 dark:text-slate-100">
+                                                            {p.project_name}
+                                                        </span>
+                                                    </span>
+                                                );
+                                            })}
+                                            {projects.length > 6 && (
+                                                <span className="text-[9px] text-slate-500 dark:text-slate-400">
+                                                    +{projects.length - 6} more
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -1019,10 +948,10 @@ export default function DashboardPage() {
                     <div
                         ref={addMainCardRef}
                         className="
-        rounded-2xl p-4 border-2 border-[#E2D7C8] bg-white
-        dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
-        flex flex-col gap-3
-    "
+              rounded-2xl p-4 border-2 border-[#E2D7C8] bg-white
+              dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
+              flex flex-col gap-3
+            "
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-xs font-semibold text-[#141B41] dark:text-slate-100">
@@ -1042,11 +971,11 @@ export default function DashboardPage() {
                         {!loading && activeProjects.length === 0 && (
                             <div
                                 className="
-                text-xs rounded-2xl px-4 py-3
-                border-2 border-[#E2D7C8] bg-white
-                dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
-                text-slate-600 dark:text-slate-300
-            "
+                  text-xs rounded-2xl px-4 py-3
+                  border-2 border-[#E2D7C8] bg-white
+                  dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
+                  text-slate-600 dark:text-slate-300
+                "
                             >
                                 <p className="font-medium text-[#141B41] dark:text-slate-100 mb-1">
                                     No active projects yet.
@@ -1072,11 +1001,8 @@ export default function DashboardPage() {
                                     const startLabel = start ? start.toLocaleDateString() : "—";
                                     const endLabel = end ? end.toLocaleDateString() : "—";
 
-                                    const typeLabel =
-                                        p.project_type ?? p.type ?? (p as any).projectType ?? "General";
-
+                                    const typeLabel = p.project_type ?? p.type ?? (p as any).projectType ?? "General";
                                     const timePct = timelineFillPct(start, end);
-
                                     const accent = projectColorMap.get(key) ?? "#177E89";
 
                                     return (
@@ -1084,18 +1010,15 @@ export default function DashboardPage() {
                                             key={key}
                                             ref={addProjectCardRef}
                                             className="
-                            rounded-2xl p-4 flex flex-col gap-3 cursor-pointer
-                            border-2 border-[#E2D7C8] bg-white
-                            dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
-                            transition-colors
-                        "
-                                            onClick={() =>
-                                                router.push(`/projects/${(p as any).project_id}`)
-                                            }
+                        rounded-2xl p-4 flex flex-col gap-3 cursor-pointer
+                        border-2 border-[#E2D7C8] bg-white
+                        dark:border-2 dark:border-[#452103] dark:bg-[#141B41]
+                        transition-colors
+                      "
+                                            onClick={() => router.push(`/projects/${(p as any).project_id}`)}
                                             onMouseEnter={(e) => handleCardHover(e.currentTarget, true)}
                                             onMouseLeave={(e) => handleCardHover(e.currentTarget, false)}
                                         >
-                                            {/* Header row: title + status */}
                                             <div className="flex items-start justify-between gap-3">
                                                 <div className="min-w-0">
                                                     <p className="text-xs text-slate-700 dark:text-slate-100 truncate">
@@ -1106,12 +1029,9 @@ export default function DashboardPage() {
                                                         {p.name ? `Your role: ${p.name}` : "Member"}
                                                     </p>
 
-                                                    {/* Type under role */}
                                                     <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                                         Type:{" "}
-                                                        <span className="text-slate-700 dark:text-slate-200">
-                                                            {typeLabel}
-                                                        </span>
+                                                        <span className="text-slate-700 dark:text-slate-200">{typeLabel}</span>
                                                     </p>
                                                 </div>
 
@@ -1122,29 +1042,20 @@ export default function DashboardPage() {
                                                 </div>
                                             </div>
 
-                                            {/* Start + End dates */}
                                             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                                                 <span>
-                                                    Start:{" "}
-                                                    <span className="text-slate-700 dark:text-slate-200">
-                                                        {startLabel}
-                                                    </span>
+                                                    Start: <span className="text-slate-700 dark:text-slate-200">{startLabel}</span>
                                                 </span>
-
                                                 <span>
-                                                    End:{" "}
-                                                    <span className="text-slate-700 dark:text-slate-200">
-                                                        {endLabel}
-                                                    </span>
+                                                    End: <span className="text-slate-700 dark:text-slate-200">{endLabel}</span>
                                                 </span>
                                             </div>
 
-                                            {/* BAR 1: Timeline */}
                                             <div
                                                 className="
-                                w-full rounded-full border-2 border-[#E2D7C8] bg-[#FDFBF7] overflow-hidden
-                                dark:border-slate-700 dark:bg-slate-800/40
-                            "
+                          w-full rounded-full border-2 border-[#E2D7C8] bg-[#FDFBF7] overflow-hidden
+                          dark:border-slate-700 dark:bg-slate-800/40
+                        "
                                                 aria-label="Timeline percent (days remaining)"
                                             >
                                                 <div
@@ -1157,20 +1068,16 @@ export default function DashboardPage() {
                                                 />
                                             </div>
 
-                                            {/* Days remaining */}
                                             <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                                                <span>
-                                                    {remaining === null ? "Days remaining: —" : `Days remaining: ${remaining}`}
-                                                </span>
+                                                <span>{remaining === null ? "Days remaining: —" : `Days remaining: ${remaining}`}</span>
                                             </div>
 
-                                            {/* BAR 2: Project completion */}
                                             <div className="flex flex-col gap-1">
                                                 <div
                                                     className="
-                                    w-full rounded-full border-2 border-[#E2D7C8] bg-[#FDFBF7] overflow-hidden
-                                    dark:border-slate-700 dark:bg-slate-800/40
-                                "
+                            w-full rounded-full border-2 border-[#E2D7C8] bg-[#FDFBF7] overflow-hidden
+                            dark:border-slate-700 dark:bg-slate-800/40
+                          "
                                                     aria-label="Project completion percent"
                                                 >
                                                     <div
@@ -1184,10 +1091,7 @@ export default function DashboardPage() {
                                                 </div>
 
                                                 <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                                                    <span>
-                                                        Progress:{" "}
-                                                        {completionPct === null ? "—" : `${completionPct}%`}
-                                                    </span>
+                                                    <span>Progress: {completionPct === null ? "—" : `${completionPct}%`}</span>
                                                     <span className="text-[10px]">
                                                         {completionPct === null ? "Completion % unavailable" : "Project completion"}
                                                     </span>
@@ -1199,14 +1103,15 @@ export default function DashboardPage() {
                             </div>
                         )}
                     </div>
+
                     {/* CARD 3: Today's activity */}
                     <div
                         ref={addMainCardRef}
                         className="
-                            rounded-2xl p-3 sm:p-4 border sm:border-2 border-[#E2D7C8] bg-white
-                            dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]
-                            flex flex-col gap-3
-                        "
+              rounded-2xl p-3 sm:p-4 border sm:border-2 border-[#E2D7C8] bg-white
+              dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]
+              flex flex-col gap-3
+            "
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-xs font-semibold text-[#141B41] dark:text-slate-100">
@@ -1233,28 +1138,21 @@ export default function DashboardPage() {
                                         <div
                                             key={a.key}
                                             className="
-                                                flex items-center justify-between gap-3 rounded-xl px-3 py-2
-                                                border-2 border-[#E2D7C8] bg-white
-                                                dark:border-2 dark:border-slate-700 dark:bg-[#141B41]
-                                            "
+                        flex items-center justify-between gap-3 rounded-xl px-3 py-2
+                        border-2 border-[#E2D7C8] bg-white
+                        dark:border-2 dark:border-slate-700 dark:bg-[#141B41]
+                      "
                                         >
                                             <div className="flex items-center gap-2">
-                                                <span
-                                                    className="h-2.5 w-2.5 rounded-full"
-                                                    style={{ backgroundColor: color }}
-                                                />
+                                                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
                                                 <div>
-                                                    <p className="text-[#141B41] dark:text-slate-100 font-medium">
-                                                        {a.projectName}
-                                                    </p>
+                                                    <p className="text-[#141B41] dark:text-slate-100 font-medium">{a.projectName}</p>
                                                     <p className="text-[11px] text-slate-600 dark:text-slate-400">
                                                         {a.type} milestone
                                                     </p>
                                                 </div>
                                             </div>
-                                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                {a.dateLabel}
-                                            </span>
+                                            <span className="text-[11px] text-slate-500 dark:text-slate-400">{a.dateLabel}</span>
                                         </div>
                                     );
                                 })}
@@ -1269,13 +1167,13 @@ export default function DashboardPage() {
                                 type="button"
                                 onClick={() => router.push("/projects")}
                                 className="
-                                    px-3 py-1.5 rounded-2xl
-                                    border-2 border-[#E2D7C8] bg-white text-[#141B41]
-                                    hover:bg-[#177E89]/10 hover:border-[#177E89]/60
-                                    dark:border-2 dark:border-slate-700 dark:bg-[#141B41] dark:text-slate-100
-                                    dark:hover:bg-[#177E89]/25 dark:hover:border-[#177E89]/70
-                                    transition-colors
-                                "
+                  px-3 py-1.5 rounded-2xl
+                  border-2 border-[#E2D7C8] bg-white text-[#141B41]
+                  hover:bg-[#177E89]/10 hover:border-[#177E89]/60
+                  dark:border-2 dark:border-slate-700 dark:bg-[#141B41] dark:text-slate-100
+                  dark:hover:bg-[#177E89]/25 dark:hover:border-[#177E89]/70
+                  transition-colors
+                "
                             >
                                 View all projects
                             </button>
@@ -1284,13 +1182,13 @@ export default function DashboardPage() {
                         {permissions.canCreateProject && (
                             <button
                                 className="
-                                    px-3 py-1.5 rounded-2xl
-                                    border-2 border-[#E2D7C8] bg-white text-[#141B41]
-                                    hover:bg-[#177E89]/10 hover:border-[#177E89]/60
-                                    dark:border-2 dark:border-slate-700 dark:bg-[#141B41] dark:text-slate-100
-                                    dark:hover:bg-[#177E89]/25 dark:hover:border-[#177E89]/70
-                                    transition-colors
-                                "
+                  px-3 py-1.5 rounded-2xl
+                  border-2 border-[#E2D7C8] bg-white text-[#141B41]
+                  hover:bg-[#177E89]/10 hover:border-[#177E89]/60
+                  dark:border-2 dark:border-slate-700 dark:bg-[#141B41] dark:text-slate-100
+                  dark:hover:bg-[#177E89]/25 dark:hover:border-[#177E89]/70
+                  transition-colors
+                "
                             >
                                 Review Requests
                             </button>
@@ -1299,13 +1197,13 @@ export default function DashboardPage() {
                         {!permissions.canCreateProject && permissions.canJoinProject && (
                             <button
                                 className="
-                                    px-3 py-1.5 rounded-2xl font-semibold
-                                    border-2 border-[#177E89] text-[#177E89]
-                                    hover:bg-[#177E89] hover:text-white
-                                    dark:border-2 dark:border-[#FFC857] dark:text-[#FFC857]
-                                    dark:hover:bg-[#FFC857] dark:hover:text-[#141B41]
-                                    transition-colors
-                                "
+                  px-3 py-1.5 rounded-2xl font-semibold
+                  border-2 border-[#177E89] text-[#177E89]
+                  hover:bg-[#177E89] hover:text-white
+                  dark:border-2 dark:border-[#FFC857] dark:text-[#FFC857]
+                  dark:hover:bg-[#FFC857] dark:hover:text-[#141B41]
+                  transition-colors
+                "
                             >
                                 + Join project
                             </button>
@@ -1319,10 +1217,10 @@ export default function DashboardPage() {
                         rightRailRef.current = el;
                     }}
                     className="
-                        rounded-3xl p-5 flex flex-col gap-4 shadow-xl
-                        border-2 border-[#E2D7C8] bg-white/95
-                        dark:border-2 dark:border-[#452103] dark:bg-[#141B41]/95
-                    "
+            rounded-3xl p-5 flex flex-col gap-4 shadow-xl
+            border-2 border-[#E2D7C8] bg-white/95
+            dark:border-2 dark:border-[#452103] dark:bg-[#141B41]/95
+          "
                 >
                     <h3 className="text-xs font-semibold text-[#141B41] dark:text-slate-100">
                         {isPM ? "Team activity" : "Recent activity"}
@@ -1330,9 +1228,7 @@ export default function DashboardPage() {
 
                     <div className="space-y-3 text-xs">
                         {teamActivity.length === 0 ? (
-                            <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                                No recent updates yet.
-                            </p>
+                            <p className="text-[11px] text-slate-600 dark:text-slate-400">No recent updates yet.</p>
                         ) : (
                             teamActivity.map((item) => {
                                 const accent =
@@ -1341,14 +1237,9 @@ export default function DashboardPage() {
                                         : statusToColor(item.status);
 
                                 const bg = hexToRgba(accent, 0.35);
-                                const initials = item.member_initials ?? "—";
-                                const name = item.member_name ?? "Unassigned";
 
                                 return (
                                     <div key={item.id} className="flex gap-3 items-start">
-                                        {/* Avatar */}
-
-
                                         <div
                                             className="h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-medium border"
                                             style={{
@@ -1360,13 +1251,8 @@ export default function DashboardPage() {
                                             <span>{item.member_initials ?? "—"}</span>
                                         </div>
 
-
-
-                                        {/* Message */}
                                         <div className="flex-1">
-                                            <p className="text-[#141B41] dark:text-slate-100 leading-snug">
-                                                {item.message}
-                                            </p>
+                                            <p className="text-[#141B41] dark:text-slate-100 leading-snug">{item.message}</p>
                                             <p className="text-[11px] text-slate-600 dark:text-slate-400">
                                                 {item.minutes_ago}m ago • {item.project_name}
                                             </p>
