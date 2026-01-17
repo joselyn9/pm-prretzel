@@ -758,18 +758,15 @@ export default function DashboardPage() {
                     >
                         <div>
                             <h3 className="text-xs font-semibold text-[#141B41] dark:text-slate-100">
-                                Project performance & schedule
+                                Project Performance & Schedule
                             </h3>
-                            <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                                On-time completion rate and monthly project calendar.
-                            </p>
                         </div>
 
                         <div className="flex flex-col md:flex-row gap-4">
                             {/* LEFT: donut */}
                             <div className="flex flex-col items-center justify-center gap-2 py-2 md:w-[220px]">
                                 <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
-                                    On-time completion rate
+                                    On-Time Completion Rate
                                 </p>
 
                                 <div
@@ -798,7 +795,7 @@ export default function DashboardPage() {
                                 {/* ✅ FIX: put label + month nav ABOVE the calendar, then calendar stretches */}
                                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                     <p className="text-[11px] font-medium text-slate-700 dark:text-slate-200">
-                                        fMmonthly project calendar
+                                        Monthly Project Calendar
                                     </p>
 
                                     <div className="flex items-center gap-2 text-[11px]">
@@ -955,7 +952,7 @@ export default function DashboardPage() {
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-xs font-semibold text-[#141B41] dark:text-slate-100">
-                                Active projects
+                                Active Projects
                             </h3>
                             <span className="text-[11px] text-slate-500 dark:text-slate-400">
                                 {activeProjects.length} in progress
@@ -1115,11 +1112,8 @@ export default function DashboardPage() {
                     >
                         <div className="flex items-center justify-between">
                             <h3 className="text-xs font-semibold text-[#141B41] dark:text-slate-100">
-                                Today&apos;s activity
+                                Today&apos;s Activity
                             </h3>
-                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                Scheduled, start, end & completion milestones
-                            </span>
                         </div>
 
                         {loading ? (
@@ -1175,22 +1169,7 @@ export default function DashboardPage() {
                   transition-colors
                 "
                             >
-                                View all projects
-                            </button>
-                        )}
-
-                        {permissions.canCreateProject && (
-                            <button
-                                className="
-                  px-3 py-1.5 rounded-2xl
-                  border-2 border-[#E2D7C8] bg-white text-[#141B41]
-                  hover:bg-[#177E89]/10 hover:border-[#177E89]/60
-                  dark:border-2 dark:border-slate-700 dark:bg-[#141B41] dark:text-slate-100
-                  dark:hover:bg-[#177E89]/25 dark:hover:border-[#177E89]/70
-                  transition-colors
-                "
-                            >
-                                Review Requests
+                                View Projects
                             </button>
                         )}
 

@@ -510,26 +510,43 @@ export default function NavShell({ children }: NavShellProps) {
             </main>
 
             {/* Mobile bottom nav */}
-            <nav className="fixed bottom-0 left-0 right-0 md:hidden backdrop-blur bg-teal-800/95 text-white">
-                <div className="flex w-full max-w-4xl mx-auto items-stretch">
+            <nav
+                className="
+    fixed bottom-0 left-0 right-0 md:hidden
+    z-40
+    backdrop-blur
+    bg-gradient-to-b from-teal-700/95 via-teal-800/95 to-teal-900/95
+    text-white
+    border-t border-white/10
+    shadow-[0_-12px_30px_rgba(0,0,0,0.25)]
+  "
+            >
+                <div className="flex w-full max-w-4xl mx-auto items-stretch px-2 py-2">
                     {navItems.map((item) => {
                         const active = isActive(item.href);
+
                         return (
                             <Link
                                 key={item.href}
                                 href={item.href}
-                                className={`flex flex-1 flex-col items-center justify-center text-[11px] py-2 transition-colors ${active
-                                    ? "bg-[#141B41] text-white"
-                                    : "text-white hover:bg-teal-600 hover:text-white"
-                                    }`}
+                                className={`
+            flex flex-1 flex-col items-center justify-center text-[11px]
+            py-2 mx-1 rounded-2xl
+            transition-all duration-150
+            transform-gpu
+            ${active
+                                        ? "bg-white/12 ring-1 ring-white/15 shadow-inner shadow-black/30 translate-y-[1px]"
+                                        : "text-white/90 hover:bg-white/10 hover:text-white active:translate-y-[1px]"}
+          `}
                             >
                                 <span className="mb-0.5">{item.icon}</span>
-                                <span>{item.label}</span>
+                                <span className="leading-none">{item.label}</span>
                             </Link>
                         );
                     })}
                 </div>
             </nav>
+
         </div>
     );
 }

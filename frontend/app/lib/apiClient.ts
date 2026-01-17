@@ -106,7 +106,10 @@ export type ProjectSummary = {
     actual_end_date?: string | null;
     end_date?: string | null;
     is_owner?: boolean | null;
+    is_active?: boolean | null;
+    archived_at?: string | null;
 };
+
 
 // Payload coming from the Project Settings dialog
 export type UpdateProjectPayload = {
@@ -811,12 +814,24 @@ export async function updateProject(
     });
 }
 
-export async function fetchMyProjects(): Promise<ProjectSummary[]> {
-    const res = await apiFetch<ProjectSummary[]>("/api/projects/my");
-    if (!res) {
-        throw new Error("Failed to load projects.");
-    }
-    return res;
+export async function fetchMyProjects(opts?: { includeArchived?: boolean }) {
+    const token = getToken();
+    if (!token) throw new Error("Not authenticated");
+
+    const params = new URLSearchParams();
+    if (opts?.includeArchived) params.set("include_archived", "true");
+
+    const res = await fetch(
+        `${API_BASE_URL}/projects/my?${params.toString()}`,
+        {
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        }
+    );
+
+    if (!res.ok) throw new Error("Failed to fetch projects");
+    return res.json();
 }
 
 export async function createProject(
@@ -890,6 +905,41 @@ export async function deleteProject(projectId: string): Promise<void> {
     // 204 No Content - no body to parse
     return;
 }
+
+export async function archiveProject(projectId: string) {
+    const token = getToken();
+    if (!token) throw new Error("Not authenticated");
+
+    const res = await fetch(
+        `${API_BASE_URL}/projects/${projectId}`,
+        {
+            method: "DELETE",
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        }
+    );
+
+    if (!res.ok) throw new Error("Failed to archive project");
+}
+
+export async function restoreProject(projectId: string) {
+    const token = getToken();
+    if (!token) throw new Error("Not authenticated");
+
+    const res = await fetch(
+        `${API_BASE_URL}/projects/${projectId}/restore`,
+        {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        }
+    );
+
+    if (!res.ok) throw new Error("Failed to restore project");
+}
+
 /* -------------------------------------------------------------------------- */
 /*                        PROJECT ASSISTANT (PER PROJECT)                     */
 /* -------------------------------------------------------------------------- */

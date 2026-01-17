@@ -190,7 +190,16 @@ export default function GlobalAssistantPage() {
     };
 
     return (
-        <div className="fixed inset-0 flex flex-col bg-[#FDFBF7] dark:bg-[#141B41] overflow-hidden pt-16">
+        <div
+            className="
+    relative md:static
+    min-h-screen
+    flex flex-col
+    bg-[#FDFBF7] dark:bg-[#141B41]
+    overflow-hidden
+    pb-20 md:pb-0
+  "
+        >
             <div
                 className="
           w-full max-w-5xl mx-auto flex flex-col min-h-0 overflow-hidden shadow-xl

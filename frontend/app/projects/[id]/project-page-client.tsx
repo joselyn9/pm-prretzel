@@ -24,6 +24,8 @@ import {
     updateProject,
     updateProjectMemberRole,
     removeProjectMember,
+    archiveProject,
+    restoreProject,
     assignActivityToMember,
     fetchProjectDocuments,
     deleteProjectActivity,
@@ -277,6 +279,7 @@ export default function ProjectOverviewPage() {
     const projectId = (params?.id as string) || "";
 
     const [project, setProject] = useState<ProjectWithLocation | null>(null);
+    const [showArchived, setShowArchived] = useState(false);
     const [members, setMembers] = useState<ProjectMemberDetail[]>([]);
     const [state, setState] = useState<ViewState>("loading");
     const [error, setError] = useState<string | null>(null);
@@ -979,15 +982,15 @@ export default function ProjectOverviewPage() {
     useEffect(() => {
         if (!projectId) return;
 
-        const t = getToken();
-        if (!t) {
+        const token = getToken();
+        if (!token) {
             setState("unauthenticated");
             return;
         }
 
         let cancelled = false;
 
-        async function load() {
+        const load = async () => {
             try {
                 setState("loading");
                 setError(null);
@@ -999,10 +1002,18 @@ export default function ProjectOverviewPage() {
 
                 if (cancelled) return;
 
+                // Optional: archived guard (keeps page usable but detectable)
+                if ((proj as any)?.is_active === false) {
+                    console.warn("⚠️ Viewing archived project");
+                }
+
                 setProject(proj as ProjectWithLocation);
                 setMembers(mems);
                 setState("ready");
 
+                // --------------------
+                // Activities
+                // --------------------
                 setActivitiesLoading(true);
                 setActivitiesError(null);
 
@@ -1013,87 +1024,105 @@ export default function ProjectOverviewPage() {
                             id: String(s.id),
                             project_id: String(s.project_id),
                             activity_id: String(s.activity_id),
-
                             project_member_id: s.project_member_id ?? undefined,
-
                             title: s.activity_name,
                             description: s.description ?? undefined,
-
-                            scheduled_date: s.scheduled_start_date ? String(s.scheduled_start_date) : undefined,
-                            actual_start_date: s.actual_start_date ? String(s.actual_start_date) : undefined,
-
+                            scheduled_date: s.scheduled_start_date
+                                ? String(s.scheduled_start_date)
+                                : undefined,
+                            actual_start_date: s.actual_start_date
+                                ? String(s.actual_start_date)
+                                : undefined,
                             status: s.status ?? undefined,
-                            completed_at: s.actual_end_date ? String(s.actual_end_date) : undefined,
-                        })) as any;
+                            completed_at: s.actual_end_date
+                                ? String(s.actual_end_date)
+                                : undefined,
+                        }));
 
-                        const sorted = [...mapped].sort((a, b) =>
-                            (a.scheduled_date ?? "").localeCompare(b.scheduled_date ?? "")
+                        setActivities(
+                            mapped.sort((a, b) =>
+                                (a.scheduled_date ?? "").localeCompare(
+                                    b.scheduled_date ?? ""
+                                )
+                            )
                         );
-
-                        setActivities(sorted);
                     }
                 } catch (err: any) {
                     if (!cancelled) {
                         console.error("Failed to load activities", err);
-                        setActivitiesError(err?.message || "Failed to load activities.");
+                        setActivitiesError(
+                            err?.message || "Failed to load activities."
+                        );
                     }
                 } finally {
                     if (!cancelled) setActivitiesLoading(false);
                 }
 
+                // --------------------
+                // Documents
+                // --------------------
                 setDocsLoading(true);
                 setDocsError(null);
+
                 try {
                     const docs = await fetchProjectDocuments(projectId);
-                    if (!cancelled) setDocuments(docs as ProjectDocument[]);
+                    if (!cancelled) {
+                        setDocuments(docs as ProjectDocument[]);
+                    }
                 } catch (err: any) {
                     if (!cancelled) {
                         console.error("Failed to load documents", err);
-                        setDocsError(err?.message || "Failed to load project documents.");
+                        setDocsError(
+                            err?.message || "Failed to load project documents."
+                        );
                     }
                 } finally {
                     if (!cancelled) setDocsLoading(false);
                 }
 
-                // ✅ ADD THIS SECTION HERE - Fetch pending completions for owners
-                if (!cancelled) {
-                    const userRole = (proj as any)?.key;
-                    const isOwner = userRole === "PROJECT_OWNER" || userRole === "PROJECT_CO_OWNER";
+                // --------------------
+                // Pending Completions (Owners Only)
+                // --------------------
+                const roleKey = (proj as any)?.key;
+                const isOwner =
+                    roleKey === "PROJECT_OWNER" ||
+                    roleKey === "PROJECT_CO_OWNER";
 
-                    if (isOwner) {
-                        console.log("🔵 User is owner, fetching pending completions...");
-                        try {
-                            setPendingCompletionsLoading(true);
-                            const completions = await getPendingCompletions(projectId);
-                            console.log("✅ Got pending completions:", completions);
-                            if (!cancelled) {
-                                setPendingCompletions(completions);
-                            }
-                        } catch (err: any) {
-                            console.error("❌ Failed to fetch pending completions", err);
-                        } finally {
-                            if (!cancelled) {
-                                setPendingCompletionsLoading(false);
-                            }
+                if (isOwner && !cancelled) {
+                    try {
+                        setPendingCompletionsLoading(true);
+                        const completions =
+                            await getPendingCompletions(projectId);
+
+                        if (!cancelled) {
+                            setPendingCompletions(completions);
                         }
-                    } else {
-                        console.log("👤 User is not owner, skipping pending completions");
+                    } catch (err) {
+                        console.error(
+                            "❌ Failed to fetch pending completions",
+                            err
+                        );
+                    } finally {
+                        if (!cancelled) {
+                            setPendingCompletionsLoading(false);
+                        }
                     }
                 }
-
             } catch (err: any) {
                 if (cancelled) return;
                 console.error(err);
-                setError(err?.message ?? "Failed to load project.");
+                setError(err?.message || "Failed to load project.");
                 setState("error");
             }
-        }
+        };
 
         load();
+
         return () => {
             cancelled = true;
         };
     }, [projectId]);
+
 
     // ---------- ADD ACTIVITY DIALOG LOGIC ----------
     async function openAddModal() {
@@ -1351,49 +1380,54 @@ export default function ProjectOverviewPage() {
         }
     }
 
-    async function handleDeleteProject() {
+    async function handleArchiveProject() {
         if (!projectId) return;
         if (!canManageTeam) return;
 
         setConfirm({
             open: true,
-            kind: "activity",  // reusing the kind type
-            title: "Delete Project?",
-            message: `Are you sure you want to delete "${project?.project_name || 'this project'}"? This action cannot be undone. All project data, activities, and documents will be permanently deleted.`,
-            confirmText: "Delete Project",
+            kind: "activity",
+            title: "Archive Project?",
+            message: `This will archive "${project?.project_name || "this project"}". 
+It will no longer appear in your active projects, but can be restored later.`,
+            confirmText: "Archive Project",
             cancelText: "Cancel",
-            danger: true,
+            danger: false,
             onConfirm: async () => {
                 try {
                     setProjectSaving(true);
                     setProjectEditError(null);
 
-                    // Call delete project API
                     const token = getToken();
                     if (!token) throw new Error("Not authenticated");
 
                     const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}`, {
-                        method: "DELETE",
+                        method: "PATCH",
                         headers: {
+                            "Content-Type": "application/json",
                             Authorization: `Bearer ${token}`,
                         },
+                        body: JSON.stringify({
+                            is_active: false,
+                            status: "archived",
+                        }),
                     });
 
                     if (!res.ok) {
-                        const err = await res.json().catch(() => ({ detail: "Failed to delete project" }));
-                        throw new Error(err.detail || "Failed to delete project");
+                        const err = await res.json().catch(() => ({ detail: "Failed to archive project" }));
+                        throw new Error(err.detail || "Failed to archive project");
                     }
 
-                    // Redirect to projects list
                     router.push("/projects");
                 } catch (err: any) {
-                    console.error("Failed to delete project", err);
-                    setProjectEditError(err?.message ?? "Failed to delete project.");
+                    console.error("Failed to archive project", err);
+                    setProjectEditError(err?.message ?? "Failed to archive project.");
                     setProjectSaving(false);
                 }
             },
         });
     }
+
 
     // ---------- MEMBERS ----------
     async function handleChangeMemberRole(m: ProjectMemberDetail, roleKey: ProjectRoleKey) {
@@ -3524,22 +3558,21 @@ export default function ProjectOverviewPage() {
                                     {projectSaving ? "Saving..." : "Save"}
                                 </button>
                             </div>
-
-                            {/* 🆕 Delete Project Section - Simplified */}
+                            {/* 🆕 Archive Project Section */}
                             <div className="pt-4 mt-4 border-t border-[#E2D7C8] dark:border-[#452103]">
                                 <div className="flex justify-center">
                                     <button
                                         type="button"
-                                        onClick={handleDeleteProject}
+                                        onClick={handleArchiveProject}
                                         disabled={projectSaving}
                                         className="
                 flex-1 max-w-[50%] rounded-full px-4 py-2
-                bg-[#DC2626] text-white 
-                hover:bg-[#B91C1C]
+                bg-[#FFC857] text-[#141B41]
+                hover:bg-[#E6B84A]
                 disabled:opacity-50 disabled:cursor-not-allowed
             "
                                     >
-                                        Delete Project
+                                        Archive Project
                                     </button>
                                 </div>
                             </div>

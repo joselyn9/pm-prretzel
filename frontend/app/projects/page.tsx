@@ -2,7 +2,13 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { fetchMyProjects, getCurrentUser, type ProjectSummary } from "@/app/lib/apiClient";
+import {
+    fetchMyProjects,
+    getCurrentUser,
+    archiveProject,
+    restoreProject,
+    type ProjectSummary,
+} from "@/app/lib/apiClient";
 import { ProjectWeatherBadge } from "@/components/project-weather-badge";
 import { ProjectRoleBadge } from "@/components/project-role-badge";
 import OnboardingDialog from "@/components/onboarding-dialog";
@@ -28,6 +34,9 @@ function getStatusChip(status?: string | null): StatusChip {
                 className:
                     "bg-orange-100 text-orange-700 border border-orange-300 dark:bg-orange-300/15 dark:text-orange-200 dark:border-orange-400/50",
             };
+        case "PAST_DUE":
+        case "PAST DUE":
+        case "PAST_DUE ":
         case "Past_Due":
             return {
                 label: "Past Due",
@@ -101,6 +110,9 @@ export default function ProjectsPage() {
     const [search, setSearch] = useState("");
     const [user, setUser] = useState<any | null>(null);
 
+    // ✅ NEW: toggle archived display (defaults off)
+    const [showArchived, setShowArchived] = useState(false);
+
     // Load user
     useEffect(() => {
         async function loadUser() {
@@ -114,7 +126,7 @@ export default function ProjectsPage() {
         loadUser();
     }, []);
 
-    // Load projects
+    // Load projects (✅ always include archived so you don't get trapped by onboarding)
     useEffect(() => {
         let isMounted = true;
 
@@ -122,7 +134,7 @@ export default function ProjectsPage() {
             setLoading(true);
             setError(null);
             try {
-                const data = await fetchMyProjects();
+                const data = await fetchMyProjects({ includeArchived: true });
                 if (!isMounted) return;
                 setProjects(data);
             } catch (err: any) {
@@ -145,23 +157,81 @@ export default function ProjectsPage() {
         };
     }, [router]);
 
-    const filteredProjects = useMemo(() => {
+    // ✅ Split active vs archived (treat missing is_active as active)
+    const activeProjects = useMemo(
+        () => projects.filter((p: any) => (p as any).is_active !== false),
+        [projects]
+    );
+
+    const archivedProjects = useMemo(
+        () => projects.filter((p: any) => (p as any).is_active === false),
+        [projects]
+    );
+
+    // Search filter (applies within each list)
+    const filteredActiveProjects = useMemo(() => {
         const term = search.toLowerCase();
-        if (!term) return projects;
-        return projects.filter((p) => {
+        if (!term) return activeProjects;
+        return activeProjects.filter((p) => {
             return (
                 p.project_name.toLowerCase().includes(term) ||
                 (p.description ?? "").toLowerCase().includes(term)
             );
         });
-    }, [projects, search]);
+    }, [activeProjects, search]);
 
-    // Show onboarding if user has NO projects (blocks everything until they create one)
+    const filteredArchivedProjects = useMemo(() => {
+        const term = search.toLowerCase();
+        if (!term) return archivedProjects;
+        return archivedProjects.filter((p) => {
+            return (
+                p.project_name.toLowerCase().includes(term) ||
+                (p.description ?? "").toLowerCase().includes(term)
+            );
+        });
+    }, [archivedProjects, search]);
+
+    // ✅ Onboarding: only when truly zero total projects (active + archived)
     const showOnboarding = !loading && projects.length === 0 && !error;
 
     const handleCreateProject = () => {
         router.push("/projects/new");
     };
+
+    // ✅ Archive handler (soft delete)
+    async function handleArchive(projectId: string) {
+        try {
+            await archiveProject(projectId);
+            // remove it from active list immediately without refetch
+            setProjects((prev) =>
+                prev.map((p: any) =>
+                    p.project_id === projectId
+                        ? { ...p, is_active: false, archived_at: new Date().toISOString() }
+                        : p
+                )
+            );
+        } catch (err: any) {
+            console.error(err);
+            setError(err?.message || "Failed to archive project.");
+        }
+    }
+
+    // ✅ Restore handler
+    async function handleRestore(projectId: string) {
+        try {
+            await restoreProject(projectId);
+            setProjects((prev) =>
+                prev.map((p: any) =>
+                    p.project_id === projectId
+                        ? { ...p, is_active: true, archived_at: null }
+                        : p
+                )
+            );
+        } catch (err: any) {
+            console.error(err);
+            setError(err?.message || "Failed to restore project.");
+        }
+    }
 
     return (
         <>
@@ -231,7 +301,8 @@ export default function ProjectsPage() {
                         </div>
                     ) : (
                         <section className="flex flex-col gap-3">
-                            {filteredProjects.map((p) => {
+                            {/* ✅ ACTIVE PROJECTS LIST (same UI, same map, just active list) */}
+                            {filteredActiveProjects.map((p) => {
                                 const chip = getStatusChip(p.status);
                                 const todaysActivities: ActivitySummaryUi[] =
                                     (p.todays_activities as ActivitySummaryUi[]) ?? [];
@@ -241,9 +312,7 @@ export default function ProjectsPage() {
                                 return (
                                     <div
                                         key={p.project_id}
-                                        onClick={() =>
-                                            router.push(`/projects/${p.project_id}`)
-                                        }
+                                        onClick={() => router.push(`/projects/${p.project_id}`)}
                                         className="
                                             px-4 py-3 rounded-2xl cursor-pointer flex items-stretch justify-between gap-3 text-xs
                                             border bg-white shadow-sm
@@ -297,7 +366,7 @@ export default function ProjectsPage() {
                                                     })()}
                                                 </div>
 
-                                                {/* Status chip and unread indicator */}
+                                                {/* Status chip and unread indicator + ✅ Archive button */}
                                                 <div className="flex items-start gap-2 shrink-0">
                                                     <span
                                                         className={`text-[10px] px-2 py-1 rounded-full whitespace-nowrap ${chip.className}`}
@@ -310,6 +379,27 @@ export default function ProjectsPage() {
                                                             💬
                                                             <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#EF4444] ring-1 ring-white" />
                                                         </span>
+                                                    )}
+
+                                                    {/* ✅ Replace delete with archive (only show for owners if you want) */}
+                                                    {(p.is_owner ?? true) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                handleArchive(p.project_id);
+                                                            }}
+                                                            className="
+                                                                text-[10px] px-2 py-1 rounded-full border
+                                                                border-red-300 text-red-700 bg-red-50
+                                                                hover:bg-red-100
+                                                                dark:border-red-400/50 dark:text-red-200 dark:bg-red-300/15 dark:hover:bg-red-300/25
+                                                                whitespace-nowrap
+                                                            "
+                                                            title="Archive project"
+                                                        >
+                                                            Archive
+                                                        </button>
                                                     )}
                                                 </div>
                                             </div>
@@ -332,30 +422,21 @@ export default function ProjectsPage() {
                                                                 className="flex items-center gap-2 text-[12px] text-slate-700 dark:text-slate-200"
                                                             >
                                                                 <span
-                                                                    className={`h-2 w-2 rounded-full ${a.member_on_site
-                                                                        ? "bg-emerald-500"
-                                                                        : "bg-red-500"
+                                                                    className={`h-2 w-2 rounded-full ${a.member_on_site ? "bg-emerald-500" : "bg-red-500"
                                                                         }`}
                                                                 />
                                                                 <span className="truncate">
                                                                     {a.title}
-                                                                    {a.member_name
-                                                                        ? ` – ${a.member_name}`
-                                                                        : ""}
+                                                                    {a.member_name ? ` – ${a.member_name}` : ""}
                                                                     <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">
-                                                                        {a.member_on_site
-                                                                            ? "(On site)"
-                                                                            : "(Off site)"}
+                                                                        {a.member_on_site ? "(On site)" : "(Off site)"}
                                                                     </span>
                                                                 </span>
                                                             </li>
                                                         ))}
                                                         {todaysActivities.length > 2 && (
                                                             <li className="text-[11px] text-slate-400 dark:text-slate-500">
-                                                                +{" "}
-                                                                {todaysActivities.length -
-                                                                    2}{" "}
-                                                                more…
+                                                                + {todaysActivities.length - 2} more…
                                                             </li>
                                                         )}
                                                     </ul>
@@ -374,7 +455,8 @@ export default function ProjectsPage() {
                                 );
                             })}
 
-                            {filteredProjects.length === 0 && !loading && (
+                            {/* Empty state for active list */}
+                            {filteredActiveProjects.length === 0 && !loading && (
                                 <div
                                     className="
                                         col-span-full text-center rounded-2xl px-4 py-6 text-xs
@@ -389,6 +471,89 @@ export default function ProjectsPage() {
                                     <p>{search ? "Try a different search term." : "Start by creating your first project."}</p>
                                 </div>
                             )}
+
+                            {/* ✅ Archived toggle + section at the bottom */}
+                            <div className="mt-6 border-t border-[#E2D7C8] dark:border-[#452103] pt-4">
+                                <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                                    <input
+                                        type="checkbox"
+                                        checked={showArchived}
+                                        onChange={(e) => setShowArchived(e.target.checked)}
+                                        className="h-4 w-4 accent-[#FC814A]"
+                                    />
+                                    Show archived projects
+                                </label>
+
+                                {showArchived && (
+                                    <div className="mt-3 flex flex-col gap-3">
+                                        <div className="flex items-center justify-between">
+                                            <h3 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
+                                                Archived Projects
+                                            </h3>
+                                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                {filteredArchivedProjects.length}
+                                            </span>
+                                        </div>
+
+                                        {filteredArchivedProjects.length === 0 ? (
+                                            <div
+                                                className="
+                                                    text-center rounded-2xl px-4 py-4 text-xs
+                                                    border bg-white
+                                                    border-[#E2D7C8] text-slate-600
+                                                    dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-400
+                                                "
+                                            >
+                                                No archived projects.
+                                            </div>
+                                        ) : (
+                                            filteredArchivedProjects.map((p) => (
+                                                <div
+                                                    key={p.project_id}
+                                                    onClick={() => router.push(`/projects/${p.project_id}`)}
+                                                    className="
+                                                        px-4 py-3 rounded-2xl cursor-pointer flex items-center justify-between gap-3 text-xs
+                                                        border bg-white shadow-sm opacity-80
+                                                        border-[#E2D7C8] hover:border-[#177E89]/50 hover:bg-[#FDFBF7]
+                                                        transition-colors
+                                                        dark:border-[#452103] dark:bg-[#141B41] dark:hover:bg-[#141B41]/80
+                                                    "
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="text-sm font-semibold text-[#141B41] dark:text-slate-50 truncate">
+                                                            {p.project_name}
+                                                        </p>
+                                                        {(p as any).archived_at && (
+                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                                                Archived{" "}
+                                                                {new Date((p as any).archived_at).toLocaleDateString()}
+                                                            </p>
+                                                        )}
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleRestore(p.project_id);
+                                                        }}
+                                                        className="
+                                                            text-[10px] px-2 py-1 rounded-full border
+                                                            border-emerald-300 text-emerald-700 bg-emerald-50
+                                                            hover:bg-emerald-100
+                                                            dark:border-emerald-400/50 dark:text-emerald-200 dark:bg-emerald-300/15 dark:hover:bg-emerald-300/25
+                                                            whitespace-nowrap
+                                                        "
+                                                        title="Restore project"
+                                                    >
+                                                        Restore
+                                                    </button>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                )}
+                            </div>
                         </section>
                     )}
                 </div>
