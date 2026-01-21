@@ -814,15 +814,15 @@ export async function updateProject(
     });
 }
 
-export async function fetchMyProjects(opts?: { includeArchived?: boolean }) {
+export async function fetchMyProjects(opts?: { include_archived?: boolean }) {
     const token = getToken();
     if (!token) throw new Error("Not authenticated");
 
     const params = new URLSearchParams();
-    if (opts?.includeArchived) params.set("include_archived", "true");
+    if (opts?.include_archived) params.set("include_archived", "true");
 
     const res = await fetch(
-        `${API_BASE_URL}/projects/my?${params.toString()}`,
+        `${API_BASE_URL}/api/projects/my?${params.toString()}`,
         {
             headers: {
                 Authorization: `Bearer ${token}`,
@@ -844,6 +844,19 @@ export async function createProject(
     });
 }
 
+/* -------------------------------------------------------------------------- */
+// Project Intake 
+/* -------------------------------------------------------------------------- */
+export interface ProjectIntakeAISuggestionActivity {
+    name: string;
+    description?: string | null;
+}
+
+export interface ProjectIntakeAISuggestions {
+    proposed_description: string;
+    proposed_activities: ProjectIntakeAISuggestionActivity[];
+}
+
 export async function saveProjectIntake(projectId: string, payload: any) {
     return apiFetch(`/api/projects/${projectId}/intake`, {
         method: "POST",
@@ -860,6 +873,21 @@ export async function patchProjectIntake(projectId: string, patch: any) {
         method: "PATCH",
         body: JSON.stringify({ patch }),
     });
+}
+
+export type ProposedActivitySuggestion = {
+    name: string;
+    description?: string | null;
+    rationale?: string | null;
+};
+
+
+export async function fetchProjectIntakeAISuggestions(
+    projectId: string
+): Promise<ProjectIntakeAISuggestions> {
+    return apiFetch<ProjectIntakeAISuggestions>(
+        `/api/projects/${projectId}/intake/ai-suggestions`
+    );
 }
 
 export async function fetchProjectById(
@@ -910,36 +938,31 @@ export async function archiveProject(projectId: string) {
     const token = getToken();
     if (!token) throw new Error("Not authenticated");
 
-    const res = await fetch(
-        `${API_BASE_URL}/projects/${projectId}`,
-        {
-            method: "DELETE",
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
-        }
-    );
+    const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/archive`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+    });
 
-    if (!res.ok) throw new Error("Failed to archive project");
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: "Failed to archive project" }));
+        throw new Error(err.detail || "Failed to archive project");
+    }
 }
 
 export async function restoreProject(projectId: string) {
     const token = getToken();
     if (!token) throw new Error("Not authenticated");
 
-    const res = await fetch(
-        `${API_BASE_URL}/projects/${projectId}/restore`,
-        {
-            method: "POST",
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
-        }
-    );
+    const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}/restore`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+    });
 
-    if (!res.ok) throw new Error("Failed to restore project");
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: "Failed to restore project" }));
+        throw new Error(err.detail || "Failed to restore project");
+    }
 }
-
 /* -------------------------------------------------------------------------- */
 /*                        PROJECT ASSISTANT (PER PROJECT)                     */
 /* -------------------------------------------------------------------------- */
@@ -1137,6 +1160,35 @@ export interface ActivityCatalogItem {
 
 export async function fetchActivityCatalog(): Promise<ActivityCatalogItem[]> {
     return apiFetch<ActivityCatalogItem[]>("/api/activities/catalog");
+}
+
+export type ActivityDefinitionRead = {
+    id: string;
+    name: string;
+    description?: string | null;
+    is_custom?: boolean;
+};
+
+export type ActivityDefinitionCreatePayload = {
+    name: string;
+    description?: string | null;
+};
+
+export async function createActivityDefinition(
+    payload: ActivityDefinitionCreatePayload
+): Promise<ActivityDefinitionRead> {
+    return apiFetch<ActivityDefinitionRead>(`/api/activities`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+    });
+}
+
+// Alias: schedules are created via createActivity (legacy name)
+export async function createActivitySchedule(
+    projectId: string,
+    payload: ActivityCreatePayload
+): Promise<Activity> {
+    return createActivity(projectId, payload);
 }
 
 /* -------------------------------------------------------------------------- */

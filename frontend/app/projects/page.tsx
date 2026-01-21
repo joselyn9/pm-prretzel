@@ -13,6 +13,28 @@ import { ProjectWeatherBadge } from "@/components/project-weather-badge";
 import { ProjectRoleBadge } from "@/components/project-role-badge";
 import OnboardingDialog from "@/components/onboarding-dialog";
 
+const shell3D =
+    "relative overflow-hidden rounded-[28px] border border-[#E2D7C8] dark:border-[#452103] " +
+    "bg-white/90 dark:bg-[#141B41]/90 shadow-[0_18px_55px_rgba(20,27,65,0.18)] dark:shadow-[0_18px_55px_rgba(0,0,0,0.55)]";
+
+const shellGlow =
+    "before:absolute before:inset-0 before:pointer-events-none " +
+    "before:bg-[radial-gradient(900px_circle_at_20%_10%,rgba(255,200,87,0.18),transparent_55%),radial-gradient(700px_circle_at_90%_30%,rgba(23,126,137,0.14),transparent_55%)] " +
+    "after:absolute after:inset-0 after:pointer-events-none after:bg-[linear-gradient(180deg,rgba(255,255,255,0.55),transparent_40%)] dark:after:bg-[linear-gradient(180deg,rgba(255,255,255,0.08),transparent_35%)]";
+
+const card3D =
+    "rounded-2xl border border-[#E2D7C8] dark:border-[#452103] bg-white dark:bg-[#141B41] " +
+    "shadow-[0_10px_25px_rgba(20,27,65,0.10)] dark:shadow-[0_10px_25px_rgba(0,0,0,0.45)] " +
+    "transition-transform duration-200 ease-out hover:-translate-y-[2px] hover:shadow-[0_16px_35px_rgba(20,27,65,0.14)]";
+
+const pressable =
+    "active:translate-y-[1px] active:shadow-[0_8px_18px_rgba(20,27,65,0.10)]";
+
+const pill =
+    "inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] " +
+    "border border-[#E2D7C8] bg-white/70 backdrop-blur dark:border-[#452103] dark:bg-[#141B41]/60 " +
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]";
+
 type StatusChip = {
     label: string;
     className: string;
@@ -59,6 +81,55 @@ type ActivitySummaryUi = {
     member_name?: string | null;
     member_on_site?: boolean;
 };
+
+function toBool(v: any): boolean | null {
+    if (v === true || v === false) return v;
+
+    if (typeof v === "string") {
+        const s = v.trim().toLowerCase();
+        if (s === "true") return true;
+        if (s === "false") return false;
+        if (s === "1") return true;
+        if (s === "0") return false;
+    }
+
+    if (typeof v === "number") {
+        if (v === 1) return true;
+        if (v === 0) return false;
+    }
+
+    return null;
+}
+
+// FIXED: Simplified and corrected isArchived function
+function isArchived(p: any): boolean {
+    // Check both is_active and isActive fields (backend might use either)
+    const rawIsActive = p?.is_active ?? p?.isActive;
+
+    // Convert to boolean
+    const isActive = toBool(rawIsActive);
+
+    // If we have a clear boolean value for is_active
+    if (isActive === true) return false;  // Active project = NOT archived
+    if (isActive === false) return true;  // Inactive project = IS archived
+
+    // Fallback: check if status field explicitly says "ARCHIVED"
+    const status = String(p?.status ?? "").trim().toUpperCase();
+    if (status === "ARCHIVED") return true;
+
+    // Default: assume active (not archived)
+    return false;
+}
+
+function normalizeArchivedAt(v: any): string | null {
+    if (!v) return null;
+    if (v === "null" || v === "None") return null;
+    return String(v);
+}
+
+function getProjectId(p: any): string {
+    return String(p?.project_id ?? p?.id ?? "");
+}
 
 function CircularProgress({ value }: { value: number }) {
     const size = 52;
@@ -110,10 +181,8 @@ export default function ProjectsPage() {
     const [search, setSearch] = useState("");
     const [user, setUser] = useState<any | null>(null);
 
-    // ✅ NEW: toggle archived display (defaults off)
     const [showArchived, setShowArchived] = useState(false);
 
-    // Load user
     useEffect(() => {
         async function loadUser() {
             try {
@@ -126,7 +195,6 @@ export default function ProjectsPage() {
         loadUser();
     }, []);
 
-    // Load projects (✅ always include archived so you don't get trapped by onboarding)
     useEffect(() => {
         let isMounted = true;
 
@@ -134,7 +202,7 @@ export default function ProjectsPage() {
             setLoading(true);
             setError(null);
             try {
-                const data = await fetchMyProjects({ includeArchived: true });
+                const data = await fetchMyProjects({ include_archived: true });
                 if (!isMounted) return;
                 setProjects(data);
             } catch (err: any) {
@@ -157,25 +225,21 @@ export default function ProjectsPage() {
         };
     }, [router]);
 
-    // ✅ Split active vs archived (treat missing is_active as active)
-    const activeProjects = useMemo(
-        () => projects.filter((p: any) => (p as any).is_active !== false),
-        [projects]
-    );
+    const archivedProjects = useMemo(() => {
+        return projects.filter((p: any) => isArchived(p));
+    }, [projects]);
 
-    const archivedProjects = useMemo(
-        () => projects.filter((p: any) => (p as any).is_active === false),
-        [projects]
-    );
+    const activeProjects = useMemo(() => {
+        return projects.filter((p: any) => !isArchived(p));
+    }, [projects]);
 
-    // Search filter (applies within each list)
     const filteredActiveProjects = useMemo(() => {
         const term = search.toLowerCase();
         if (!term) return activeProjects;
-        return activeProjects.filter((p) => {
+        return activeProjects.filter((p: any) => {
             return (
-                p.project_name.toLowerCase().includes(term) ||
-                (p.description ?? "").toLowerCase().includes(term)
+                String(p.project_name ?? "").toLowerCase().includes(term) ||
+                String(p.description ?? "").toLowerCase().includes(term)
             );
         });
     }, [activeProjects, search]);
@@ -183,32 +247,38 @@ export default function ProjectsPage() {
     const filteredArchivedProjects = useMemo(() => {
         const term = search.toLowerCase();
         if (!term) return archivedProjects;
-        return archivedProjects.filter((p) => {
+        return archivedProjects.filter((p: any) => {
             return (
-                p.project_name.toLowerCase().includes(term) ||
-                (p.description ?? "").toLowerCase().includes(term)
+                String(p.project_name ?? "").toLowerCase().includes(term) ||
+                String(p.description ?? "").toLowerCase().includes(term)
             );
         });
     }, [archivedProjects, search]);
 
-    // ✅ Onboarding: only when truly zero total projects (active + archived)
     const showOnboarding = !loading && projects.length === 0 && !error;
 
     const handleCreateProject = () => {
         router.push("/projects/new");
     };
 
-    // ✅ Archive handler (soft delete)
+    // FIXED: Ensure consistent field updates for both is_active and isActive
     async function handleArchive(projectId: string) {
         try {
             await archiveProject(projectId);
-            // remove it from active list immediately without refetch
+
+            // optimistic UI update (match id or project_id)
             setProjects((prev) =>
-                prev.map((p: any) =>
-                    p.project_id === projectId
-                        ? { ...p, is_active: false, archived_at: new Date().toISOString() }
-                        : p
-                )
+                prev.map((p: any) => {
+                    const pid = getProjectId(p);
+                    return pid === projectId
+                        ? {
+                            ...p,
+                            is_active: false,
+                            isActive: false,
+                            archived_at: new Date().toISOString()
+                        }
+                        : p;
+                })
             );
         } catch (err: any) {
             console.error(err);
@@ -216,16 +286,22 @@ export default function ProjectsPage() {
         }
     }
 
-    // ✅ Restore handler
+    // FIXED: Update both is_active and isActive fields when restoring
     async function handleRestore(projectId: string) {
         try {
             await restoreProject(projectId);
             setProjects((prev) =>
-                prev.map((p: any) =>
-                    p.project_id === projectId
-                        ? { ...p, is_active: true, archived_at: null }
-                        : p
-                )
+                prev.map((p: any) => {
+                    const pid = getProjectId(p);
+                    return pid === projectId
+                        ? {
+                            ...p,
+                            is_active: true,
+                            isActive: true,
+                            archived_at: null
+                        }
+                        : p;
+                })
             );
         } catch (err: any) {
             console.error(err);
@@ -236,335 +312,300 @@ export default function ProjectsPage() {
     return (
         <>
             <div className="flex w-full justify-center px-3 md:px-8 py-6 md:py-8">
-                <div className="w-full max-w-6xl flex flex-col gap-4">
-                    {/* Header */}
-                    <header className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <div className={`${shell3D} ${shellGlow} w-full max-w-6xl flex flex-col gap-4 p-5 sm:p-6`}>
+
+
+                    <header
+                        className="
+                            flex flex-col md:flex-row md:items-center md:justify-between gap-3
+                            relative z-10
+                        "
+                    >
                         <div>
                             <h2 className="text-lg font-semibold text-[#141B41] dark:text-slate-50">
                                 Projects
                             </h2>
                             <p className="text-xs text-slate-600 dark:text-slate-400">
-                                See the projects you're part of and what phase they're in.
+                                See the projects you&apos;re part of and what phase they&apos;re in.
                             </p>
                         </div>
 
                         <div className="flex items-center gap-2">
                             <button
-                                type="button"
-                                onClick={() => router.push("/projects/new")}
-                                className="
-                                    text-xs font-semibold px-4 py-2 rounded-xl shadow
-                                    bg-[#FFC857] text-[#141B41] hover:bg-[#FC814A]
-                                    dark:bg-[#FFC857] dark:text-[#141B41] dark:hover:bg-[#FC814A]
-                                    transition-colors
-                                "
+                                onClick={handleCreateProject}
+                                className={`
+                                            ${pressable}
+                                            px-4 py-2 rounded-full text-sm font-semibold
+                                            bg-[#FC814A] hover:bg-[#FC814A]/90
+                                            text-white transition-colors
+                                            `}
+
                             >
-                                Create New Project
+                                New Project
                             </button>
                         </div>
                     </header>
 
-                    {/* Search bar */}
-                    <div className="flex items-center gap-2">
-                        <input
-                            type="text"
-                            placeholder="Search projects…"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            className="
-                                flex-1 px-3 py-2 text-sm rounded-xl
-                                bg-white border border-[#E2D7C8] text-[#141B41] placeholder:text-slate-400
-                                focus:outline-none focus:ring-2 focus:ring-[#177E89]
-                                dark:bg-[#141B41] dark:border-slate-700 dark:text-slate-50
-                            "
-                        />
-                    </div>
-
-                    {/* Loading / Error / Projects */}
-                    {loading ? (
-                        <div className="text-center py-8">
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
-                                Loading projects…
-                            </p>
-                        </div>
-                    ) : error ? (
+                    {error && (
                         <div
-                            className="
-                                text-center rounded-2xl px-4 py-6 text-xs
-                                border bg-white
-                                border-red-300 text-red-700
-                                dark:border-red-400/50 dark:bg-red-300/15 dark:text-red-200
-                            "
+                            className={`${card3D} px-4 py-3 text-xs border-red-300 dark:border-red-500/50 bg-red-50 dark:bg-red-900/20 text-red-900 dark:text-red-200`}
                         >
-                            <p className="font-medium mb-1">Error</p>
-                            <p>{error}</p>
+
+                            {error}
+                        </div>
+                    )}
+
+                    {loading ? (
+                        <div className="flex items-center justify-center py-12">
+                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#177E89]" />
                         </div>
                     ) : (
-                        <section className="flex flex-col gap-3">
-                            {/* ✅ ACTIVE PROJECTS LIST (same UI, same map, just active list) */}
-                            {filteredActiveProjects.map((p) => {
-                                const chip = getStatusChip(p.status);
-                                const todaysActivities: ActivitySummaryUi[] =
-                                    (p.todays_activities as ActivitySummaryUi[]) ?? [];
-                                const hasUnread = p.has_unread_messages ?? false;
-                                const completion = p.completion_percentage ?? 0;
+                        <section>
+                            <div className="mb-4">
+                                <input
+                                    type="text"
+                                    placeholder="Search projects..."
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    className={`
+                                        w-full px-4 py-2 rounded-full text-sm
+                                        border border-[#E2D7C8] bg-white/80 backdrop-blur
+                                        text-slate-700 placeholder-slate-400
+                                        dark:border-[#452103] dark:bg-[#141B41]/70 dark:text-slate-100
+                                        focus:outline-none focus:ring-2 focus:ring-[#FC814A]/50
+                                        `}
 
-                                return (
-                                    <div
-                                        key={p.project_id}
-                                        onClick={() => router.push(`/projects/${p.project_id}`)}
-                                        className="
-                                            px-4 py-3 rounded-2xl cursor-pointer flex items-stretch justify-between gap-3 text-xs
-                                            border bg-white shadow-sm
-                                            border-[#E2D7C8] hover:border-[#177E89]/50 hover:bg-[#FDFBF7]
-                                            transition-colors
-                                            dark:border-[#452103] dark:bg-[#141B41] dark:hover:bg-[#141B41]/80
-                                        "
-                                    >
-                                        {/* Left side: name, weather, today's activities */}
-                                        <div className="flex flex-1 flex-col gap-2 min-w-0">
-                                            {/* Top row: name + role + weather + status + messages */}
-                                            <div className="flex items-start gap-2">
-                                                <div className="flex flex-col flex-1 min-w-0">
-                                                    {/* Project name row with role badge and weather */}
-                                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                                                        <h3 className="text-sm font-semibold text-[#141B41] dark:text-slate-50 truncate">
-                                                            {p.project_name}
-                                                        </h3>
-                                                        <div className="shrink-0">
-                                                            <ProjectRoleBadge roleKey={p.key} />
-                                                        </div>
-                                                        <div className="shrink-0">
-                                                            <ProjectWeatherBadge
-                                                                lat={(p as any).latitude ?? null}
-                                                                lon={(p as any).longitude ?? null}
-                                                            />
-                                                        </div>
-                                                    </div>
+                                />
+                            </div>
 
-                                                    {/* Address */}
-                                                    {(() => {
-                                                        const parts: string[] = [];
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                {filteredActiveProjects.map((p: any) => {
+                                    const pid = getProjectId(p);
+                                    const completionRaw = p.completion_percentage ?? 0;
+                                    const completion =
+                                        typeof completionRaw === "number"
+                                            ? completionRaw
+                                            : parseFloat(String(completionRaw)) || 0;
 
-                                                        if (p.address_line1) parts.push(p.address_line1);
-                                                        if (p.address_line2) parts.push(p.address_line2);
+                                    const chip = getStatusChip(p.status);
 
-                                                        const cityState = [p.city, p.state].filter(Boolean).join(", ");
-                                                        if (cityState) parts.push(cityState);
+                                    const todaysActivitiesRaw = p.todays_activities ?? [];
+                                    const todaysActivities: ActivitySummaryUi[] =
+                                        Array.isArray(todaysActivitiesRaw)
+                                            ? todaysActivitiesRaw.map((a: any) => ({
+                                                id: String(a.id ?? ""),
+                                                title: String(a.title ?? ""),
+                                                member_name: a.member_name ?? null,
+                                                member_on_site: a.member_on_site ?? false,
+                                            }))
+                                            : [];
 
-                                                        if (p.postal_code) parts.push(p.postal_code);
+                                    return (
+                                        <div
+                                            key={pid}
+                                            onClick={() => router.push(`/projects/${pid}`)}
+                                            className={`
+                                                ${card3D} ${pressable}
+                                                relative overflow-hidden
+                                                px-4 py-4 cursor-pointer flex gap-3 text-xs
+                                                hover:border-[#FC814A]/60 hover:bg-[#FDFBF7]
+                                                dark:hover:bg-[#141B41]/80
+                                                `}
 
-                                                        const fullAddress = parts.join(", ");
-
-                                                        if (!fullAddress) return null;
-
-                                                        return (
-                                                            <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-                                                                {fullAddress}
-                                                            </p>
-                                                        );
-                                                    })()}
-                                                </div>
-
-                                                {/* Status chip and unread indicator + ✅ Archive button */}
-                                                <div className="flex items-start gap-2 shrink-0">
-                                                    <span
-                                                        className={`text-[10px] px-2 py-1 rounded-full whitespace-nowrap ${chip.className}`}
-                                                    >
-                                                        {chip.label}
-                                                    </span>
-
-                                                    {hasUnread && (
-                                                        <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-[#FFC857]/20 text-[12px]">
-                                                            💬
-                                                            <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#EF4444] ring-1 ring-white" />
-                                                        </span>
-                                                    )}
-
-                                                    {/* ✅ Replace delete with archive (only show for owners if you want) */}
-                                                    {(p.is_owner ?? true) && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                handleArchive(p.project_id);
-                                                            }}
-                                                            className="
-                                                                text-[10px] px-2 py-1 rounded-full border
-                                                                border-red-300 text-red-700 bg-red-50
-                                                                hover:bg-red-100
-                                                                dark:border-red-400/50 dark:text-red-200 dark:bg-red-300/15 dark:hover:bg-red-300/25
-                                                                whitespace-nowrap
-                                                            "
-                                                            title="Archive project"
-                                                        >
-                                                            Archive
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            {/* Today's Activities */}
-                                            <div className="mt-1">
-                                                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                                                    Today&apos;s Activities
-                                                </p>
-
-                                                {todaysActivities.length === 0 ? (
-                                                    <p className="mt-0.5 text-[12px] text-slate-600 dark:text-slate-400">
-                                                        No work scheduled today.
-                                                    </p>
-                                                ) : (
-                                                    <ul className="mt-0.5 space-y-0.5">
-                                                        {todaysActivities.slice(0, 2).map((a) => (
-                                                            <li
-                                                                key={a.id}
-                                                                className="flex items-center gap-2 text-[12px] text-slate-700 dark:text-slate-200"
-                                                            >
-                                                                <span
-                                                                    className={`h-2 w-2 rounded-full ${a.member_on_site ? "bg-emerald-500" : "bg-red-500"
-                                                                        }`}
-                                                                />
-                                                                <span className="truncate">
-                                                                    {a.title}
-                                                                    {a.member_name ? ` – ${a.member_name}` : ""}
-                                                                    <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">
-                                                                        {a.member_on_site ? "(On site)" : "(Off site)"}
-                                                                    </span>
-                                                                </span>
-                                                            </li>
-                                                        ))}
-                                                        {todaysActivities.length > 2 && (
-                                                            <li className="text-[11px] text-slate-400 dark:text-slate-500">
-                                                                + {todaysActivities.length - 2} more…
-                                                            </li>
-                                                        )}
-                                                    </ul>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        {/* Right side: circular progress */}
-                                        <div className="flex flex-col items-center justify-center gap-1 shrink-0">
-                                            <CircularProgress value={completion} />
-                                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                Progress
-                                            </span>
-                                        </div>
-                                    </div>
-                                );
-                            })}
-
-                            {/* Empty state for active list */}
-                            {filteredActiveProjects.length === 0 && !loading && (
-                                <div
-                                    className="
-                                        col-span-full text-center rounded-2xl px-4 py-6 text-xs
-                                        border bg-white
-                                        border-[#E2D7C8] text-slate-600
-                                        dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-400
-                                    "
-                                >
-                                    <p className="font-medium text-[#141B41] dark:text-slate-200 mb-1">
-                                        {search ? "No matching projects." : "No projects yet."}
-                                    </p>
-                                    <p>{search ? "Try a different search term." : "Start by creating your first project."}</p>
-                                </div>
-                            )}
-
-                            {/* ✅ Archived toggle + section at the bottom */}
-                            <div className="mt-6 border-t border-[#E2D7C8] dark:border-[#452103] pt-4">
-                                <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                                    <input
-                                        type="checkbox"
-                                        checked={showArchived}
-                                        onChange={(e) => setShowArchived(e.target.checked)}
-                                        className="h-4 w-4 accent-[#FC814A]"
-                                    />
-                                    Show archived projects
-                                </label>
-
-                                {showArchived && (
-                                    <div className="mt-3 flex flex-col gap-3">
-                                        <div className="flex items-center justify-between">
-                                            <h3 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
-                                                Archived Projects
-                                            </h3>
-                                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                                {filteredArchivedProjects.length}
-                                            </span>
-                                        </div>
-
-                                        {filteredArchivedProjects.length === 0 ? (
-                                            <div
-                                                className="
-                                                    text-center rounded-2xl px-4 py-4 text-xs
-                                                    border bg-white
-                                                    border-[#E2D7C8] text-slate-600
-                                                    dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-400
-                                                "
-                                            >
-                                                No archived projects.
-                                            </div>
-                                        ) : (
-                                            filteredArchivedProjects.map((p) => (
-                                                <div
-                                                    key={p.project_id}
-                                                    onClick={() => router.push(`/projects/${p.project_id}`)}
-                                                    className="
-                                                        px-4 py-3 rounded-2xl cursor-pointer flex items-center justify-between gap-3 text-xs
-                                                        border bg-white shadow-sm opacity-80
-                                                        border-[#E2D7C8] hover:border-[#177E89]/50 hover:bg-[#FDFBF7]
-                                                        transition-colors
-                                                        dark:border-[#452103] dark:bg-[#141B41] dark:hover:bg-[#141B41]/80
-                                                    "
-                                                >
-                                                    <div className="min-w-0">
+                                        >
+                                            <div className="relative flex-1 min-w-0 flex flex-col justify-between">
+                                                <div>
+                                                    <div className="flex items-center gap-2 mb-1">
                                                         <p className="text-sm font-semibold text-[#141B41] dark:text-slate-50 truncate">
                                                             {p.project_name}
                                                         </p>
-                                                        {(p as any).archived_at && (
-                                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                                                                Archived{" "}
-                                                                {new Date((p as any).archived_at).toLocaleDateString()}
-                                                            </p>
-                                                        )}
+                                                        <span className={`text-[10px] px-2 py-1 rounded-full whitespace-nowrap ${chip.className}`}>
+                                                            {chip.label}
+                                                        </span>
                                                     </div>
 
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            handleRestore(p.project_id);
-                                                        }}
-                                                        className="
-                                                            text-[10px] px-2 py-1 rounded-full border
-                                                            border-emerald-300 text-emerald-700 bg-emerald-50
-                                                            hover:bg-emerald-100
-                                                            dark:border-emerald-400/50 dark:text-emerald-200 dark:bg-emerald-300/15 dark:hover:bg-emerald-300/25
-                                                            whitespace-nowrap
-                                                        "
-                                                        title="Restore project"
-                                                    >
-                                                        Restore
-                                                    </button>
+                                                    {p.description && (
+                                                        <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-1 mb-2">
+                                                            {p.description}
+                                                        </p>
+                                                    )}
+
+                                                    {p.address_line1 && (
+                                                        <p className="text-[11px] text-slate-500 dark:text-slate-500 mb-2">
+                                                            {[p.address_line1, p.city, p.state, p.postal_code]
+                                                                .filter(Boolean)
+                                                                .join(", ")}
+                                                        </p>
+                                                    )}
                                                 </div>
-                                            ))
-                                        )}
+
+                                                <div className="mt-2">
+                                                    {todaysActivities.length === 0 ? (
+                                                        <p className="text-[11px] text-slate-400 dark:text-slate-500 italic">
+                                                            No work scheduled today.
+                                                        </p>
+                                                    ) : (
+                                                        <ul className="space-y-1 text-[11px]">
+                                                            {todaysActivities.slice(0, 2).map((a) => (
+                                                                <li key={a.id} className="flex items-center gap-1.5">
+                                                                    <div
+                                                                        className={`h-2 w-2 rounded-full ${a.member_on_site ? "bg-emerald-500" : "bg-red-500"
+                                                                            }`}
+                                                                    />
+                                                                    <span className="truncate">
+                                                                        {a.title}
+                                                                        {a.member_name ? ` – ${a.member_name}` : ""}
+                                                                        <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">
+                                                                            {a.member_on_site ? "(On site)" : "(Off site)"}
+                                                                        </span>
+                                                                    </span>
+                                                                </li>
+                                                            ))}
+                                                            {todaysActivities.length > 2 && (
+                                                                <li className="text-[11px] text-slate-400 dark:text-slate-500">
+                                                                    + {todaysActivities.length - 2} more…
+                                                                </li>
+                                                            )}
+                                                        </ul>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="flex flex-col items-center justify-center gap-1 shrink-0">
+                                                <CircularProgress value={completion} />
+                                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                    Progress
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+
+                                {filteredActiveProjects.length === 0 && !loading && (
+                                    <div
+                                        className={`
+                                                ${card3D}
+                                                col-span-full text-center px-4 py-6 text-xs
+                                                text-slate-600 dark:text-slate-400
+                                                `}
+
+                                    >
+                                        <p className="font-medium text-[#141B41] dark:text-slate-200 mb-1">
+                                            {search ? "No matching projects." : "No projects yet."}
+                                        </p>
+                                        <p>{search ? "Try a different search term." : "Start by creating your first project."}</p>
                                     </div>
                                 )}
+
+                                {/* ARCHIVED SECTION */}
+                                <div className="mt-6 pt-4 col-span-full border-t border-[#E2D7C8]/70 dark:border-[#452103]/70">
+                                    <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                                        <input
+                                            type="checkbox"
+                                            checked={showArchived}
+                                            onChange={(e) => setShowArchived(e.target.checked)}
+                                            className="h-4 w-4 accent-[#FC814A]"
+                                        />
+                                        Show archived projects
+                                    </label>
+
+                                    {showArchived && (
+                                        <div className="mt-3 flex flex-col gap-3">
+                                            <div className="flex items-center justify-between">
+                                                <h3 className="text-sm font-semibold text-[#141B41] dark:text-slate-50">
+                                                    Archived Projects
+                                                </h3>
+                                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                                    {filteredArchivedProjects.length}
+                                                </span>
+                                            </div>
+
+                                            {filteredArchivedProjects.length === 0 ? (
+                                                <div
+                                                    className="
+                          text-center rounded-2xl px-4 py-4 text-xs
+                          border bg-white
+                          border-[#E2D7C8] text-slate-600
+                          dark:border-[#452103] dark:bg-[#141B41] dark:text-slate-400
+                        "
+                                                >
+                                                    No archived projects.
+                                                </div>
+                                            ) : (
+                                                filteredArchivedProjects.map((p: any) => {
+                                                    const pid = getProjectId(p);
+                                                    const archivedAt = normalizeArchivedAt(p.archived_at);
+
+                                                    return (
+                                                        <div
+                                                            key={pid}
+                                                            onClick={() => router.push(`/projects/${pid}`)}
+                                                            className={`
+                                                            ${card3D} ${pressable}
+                                                            relative overflow-hidden
+                                                            px-4 py-3 cursor-pointer flex items-center justify-between gap-3 text-xs
+                                                            hover:border-[#FC814A]/60 hover:bg-[#FDFBF7]
+                                                            dark:hover:bg-[#141B41]/80
+                                                            `}
+                                                        >
+                                                            <div className="pointer-events-none absolute inset-0 bg-[#FC814A]/10 dark:bg-[#FC814A]/12" />
+
+                                                            <div className="relative min-w-0">
+                                                                <div className="flex items-center gap-2">
+                                                                    <p className="text-sm font-semibold text-[#141B41] dark:text-slate-50 truncate">
+                                                                        {p.project_name}
+                                                                    </p>
+                                                                    <span
+                                                                        className="
+                                    text-[10px] px-2 py-1 rounded-full whitespace-nowrap
+                                    border border-[#FC814A]/30
+                                    bg-[#FC814A]/10 text-[#FC814A]
+                                    dark:border-[#FC814A]/30 dark:bg-[#FC814A]/10 dark:text-[#FFC857]
+                                  "
+                                                                    >
+                                                                        Archived
+                                                                    </span>
+                                                                </div>
+
+                                                                {archivedAt && (
+                                                                    <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                                                                        Archived {new Date(archivedAt).toLocaleDateString()}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    handleRestore(pid);
+                                                                }}
+                                                                className="
+                                relative text-[10px] px-2 py-1 rounded-full border
+                                border-emerald-300 text-emerald-700 bg-emerald-50
+                                hover:bg-emerald-100
+                                dark:border-emerald-400/50 dark:text-emerald-200 dark:bg-emerald-300/15 dark:hover:bg-emerald-300/25
+                                whitespace-nowrap
+                              "
+                                                                title="Restore project"
+                                                            >
+                                                                Restore
+                                                            </button>
+                                                        </div>
+                                                    );
+                                                })
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </section>
                     )}
                 </div>
             </div>
 
-            {/* Onboarding Dialog - ALWAYS shows for users with 0 projects */}
             {showOnboarding && (
-                <OnboardingDialog
-                    userName={user?.full_name}
-                    onCreateProject={handleCreateProject}
-                />
+                <OnboardingDialog userName={user?.full_name} onCreateProject={handleCreateProject} />
             )}
         </>
     );

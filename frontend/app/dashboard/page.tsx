@@ -15,6 +15,30 @@ import {
 } from "@/app/lib/apiClient";
 import { API_BASE_URL } from "@/app/lib/config";
 
+// --- UI styling helpers (NO LOGIC) ---
+const shell3D =
+    "relative overflow-hidden rounded-[28px] border border-[#E2D7C8] dark:border-[#452103] " +
+    "bg-white/90 dark:bg-[#141B41]/90 shadow-[0_18px_55px_rgba(20,27,65,0.18)] dark:shadow-[0_18px_55px_rgba(0,0,0,0.55)]";
+
+const shellGlow =
+    "before:absolute before:inset-0 before:pointer-events-none " +
+    "before:bg-[radial-gradient(900px_circle_at_20%_10%,rgba(255,200,87,0.18),transparent_55%),radial-gradient(700px_circle_at_90%_30%,rgba(23,126,137,0.14),transparent_55%)] " +
+    "after:absolute after:inset-0 after:pointer-events-none after:bg-[linear-gradient(180deg,rgba(255,255,255,0.55),transparent_40%)] dark:after:bg-[linear-gradient(180deg,rgba(255,255,255,0.08),transparent_35%)]";
+
+const card3D =
+    "rounded-2xl border border-[#E2D7C8] dark:border-[#452103] bg-white dark:bg-[#141B41] " +
+    "shadow-[0_10px_25px_rgba(20,27,65,0.10)] dark:shadow-[0_10px_25px_rgba(0,0,0,0.45)] " +
+    "transition-transform duration-200 ease-out hover:-translate-y-[2px] hover:shadow-[0_16px_35px_rgba(20,27,65,0.14)]";
+
+const pressable =
+    "active:translate-y-[1px] active:shadow-[0_8px_18px_rgba(20,27,65,0.10)]";
+
+const pill =
+    "inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] " +
+    "border border-[#E2D7C8] bg-white/70 backdrop-blur dark:border-[#452103] dark:bg-[#141B41]/60 " +
+    "shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]";
+
+
 type Role =
     | "ProjectManager"
     | "SiteSupervisor"
@@ -613,35 +637,41 @@ export default function DashboardPage() {
     };
 
     return (
-        <div className="flex w-full justify-center px-0 sm:px-3 md:px-8 py-4 md:py-8">
-            <div className="w-full max-w-6xl grid md:grid-cols-[2fr,1.5fr] gap-6">
+        <div className="flex w-full justify-center px-3 md:px-8 py-8 md:py-10">
+            <div className={`${shell3D} ${shellGlow} w-full max-w-6xl grid md:grid-cols-[2fr,1.5fr] gap-6 p-5 sm:p-6`}>
+
+
                 {/* MAIN PANEL */}
-                <section
-                    className="
-            rounded-2xl sm:rounded-3xl p-3 sm:p-6 shadow-xl flex flex-col gap-4 sm:gap-6
-            border sm:border-2 border-[#E2D7C8] bg-white/95
-            dark:border dark:sm:border-2 dark:border-[#452103] dark:bg-[#141B41]/95
-          "
-                >
+                <section className="flex flex-col gap-4 sm:gap-6">
+
                     {/* Header row */}
-                    <div className="flex items-start justify-between gap-4">
+                    <div className="relative z-10 flex items-start justify-between gap-4">
                         <div>
-                            <p className="text-[11px] uppercase tracking-[0.22em] text-[#452103] dark:text-[#FFC857]/90 mb-1">
+                            <p className="text-[11px] uppercase tracking-[0.22em] text-[#452103] dark:text-[#FFC857] mb-1">
                                 Welcome back, {userName}
                             </p>
-                            <h2 className="text-lg font-semibold text-[#141B41] dark:text-slate-50">
+
+                            <h2 className="text-lg font-semibold text-[#141B41] dark:text-white">
                                 {isPM ? "Project Manager Dashboard" : "Your Project Dashboard"}
                             </h2>
-                            <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+
+                            <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">
                                 High-level performance, schedule, and today&apos;s activity across your projects.
                             </p>
+
                             {error && (
                                 <p className="mt-2 text-[11px] text-[#FC814A] dark:text-[#FC814A]">{error}</p>
                             )}
                         </div>
 
-                        <div className="flex flex-col items-end gap-2 text-[#FFC857]">
-                            <ProjectWeatherBadge lat={projects[0]?.latitude ?? null} lon={projects[0]?.longitude ?? null} />
+                        {/* Weather badge area (pulled forward) */}
+                        <div className="relative z-10 flex flex-col items-end gap-2">
+                            <div className="rounded-full bg-white/85 dark:bg-[#141B41]/75 px-2 py-1 backdrop-blur">
+                                <ProjectWeatherBadge
+                                    lat={projects[0]?.latitude ?? null}
+                                    lon={projects[0]?.longitude ?? null}
+                                />
+                            </div>
                         </div>
                     </div>
 
@@ -650,10 +680,10 @@ export default function DashboardPage() {
                         <div
                             ref={addMainCardRef}
                             className="
-                rounded-2xl p-4 border-2 border-[#FFC857] bg-[#FFF6F0]
-                dark:border-2 dark:border-[#FFC857]/60 dark:bg-[#452103]/30
-                flex flex-col gap-3
-              "
+              rounded-2xl p-4 border-2 border-[#FFC857] bg-[#FFF6F0]
+              dark:border-2 dark:border-[#FFC857]/60 dark:bg-[#452103]/30
+              flex flex-col gap-3
+            "
                         >
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-3">
@@ -772,7 +802,17 @@ export default function DashboardPage() {
                                 <div
                                     className="relative h-40 w-40 md:h-44 md:w-44 rounded-full shadow-md"
                                     style={{
-                                        background: `conic-gradient(#177E89 0deg, #177E89 ${onTimeAngle}deg, #E2D7C8 ${onTimeAngle}deg, #E2D7C8 360deg)`,
+                                        background: `conic-gradient(
+                                                    #141B41 0deg,
+                                                    #2b447fff ${onTimeAngle * 0.18}deg,
+                                                    #FC814A ${onTimeAngle * 0.5}deg,
+                                                    #FFC857 ${onTimeAngle * 0.70}deg,
+                                                    #177E89 ${onTimeAngle}deg,
+                                                    #E2D7C8 ${onTimeAngle}deg,
+                                                    #E2D7C8 360deg
+                                                    )`
+
+
                                     }}
                                 >
                                     <div className="absolute inset-3 rounded-full bg-white dark:bg-[#141B41] flex items-center justify-center">

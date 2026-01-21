@@ -1384,13 +1384,15 @@ export default function ProjectOverviewPage() {
         if (!projectId) return;
         if (!canManageTeam) return;
 
+        // Only archive when currently active.
+        if (project?.is_active === false) return;
+
         setConfirm({
             open: true,
             kind: "activity",
             title: "Archive Project?",
-            message: `This will archive "${project?.project_name || "this project"}". 
-It will no longer appear in your active projects, but can be restored later.`,
-            confirmText: "Archive Project",
+            message: `This will archive "${project?.project_name || "this project"}".\nIt will no longer appear in your active projects, but can be restored later.`,
+            confirmText: "Archive",
             cancelText: "Cancel",
             danger: false,
             onConfirm: async () => {
@@ -1398,36 +1400,55 @@ It will no longer appear in your active projects, but can be restored later.`,
                     setProjectSaving(true);
                     setProjectEditError(null);
 
-                    const token = getToken();
-                    if (!token) throw new Error("Not authenticated");
+                    await archiveProject(projectId);
 
-                    const res = await fetch(`${API_BASE_URL}/api/projects/${projectId}`, {
-                        method: "PATCH",
-                        headers: {
-                            "Content-Type": "application/json",
-                            Authorization: `Bearer ${token}`,
-                        },
-                        body: JSON.stringify({
-                            is_active: false,
-                            status: "archived",
-                        }),
-                    });
-
-                    if (!res.ok) {
-                        const err = await res.json().catch(() => ({ detail: "Failed to archive project" }));
-                        throw new Error(err.detail || "Failed to archive project");
-                    }
-
-                    router.push("/projects");
+                    const fresh = await fetchProjectById(projectId);
+                    setProject(fresh as ProjectWithLocation);
+                    setIsEditingProject(false);
                 } catch (err: any) {
                     console.error("Failed to archive project", err);
                     setProjectEditError(err?.message ?? "Failed to archive project.");
+                } finally {
                     setProjectSaving(false);
                 }
             },
         });
     }
 
+    async function handleRestoreProject() {
+        if (!projectId) return;
+        if (!canManageTeam) return;
+
+        // Only restore when currently archived.
+        if (project?.is_active !== false) return;
+
+        setConfirm({
+            open: true,
+            kind: "activity",
+            title: "Restore Project?",
+            message: "This will restore the project and make it active again.",
+            confirmText: "Restore",
+            cancelText: "Cancel",
+            danger: false,
+            onConfirm: async () => {
+                try {
+                    setProjectSaving(true);
+                    setProjectEditError(null);
+
+                    await restoreProject(projectId);
+
+                    const fresh = await fetchProjectById(projectId);
+                    setProject(fresh as ProjectWithLocation);
+                    setIsEditingProject(false);
+                } catch (err: any) {
+                    console.error("Failed to restore project", err);
+                    setProjectEditError(err?.message ?? "Failed to restore project.");
+                } finally {
+                    setProjectSaving(false);
+                }
+            },
+        });
+    }
 
     // ---------- MEMBERS ----------
     async function handleChangeMemberRole(m: ProjectMemberDetail, roleKey: ProjectRoleKey) {
@@ -1809,16 +1830,17 @@ It will no longer appear in your active projects, but can be restored later.`,
                                                 PROJECT DETAILS
                                             </h2>
 
-                                            {/* 🆕 Status badge moved next to header */}
-                                            <span
-                                                className="
-                    inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium
-                    bg-[#177E89]/10 text-[#177E89] border border-[#177E89]/40
-                    dark:bg-[#177E89]/15 dark:text-[#FFC857] dark:border-[#FFC857]/40
-                "
-                                            >
-                                                {project?.status ?? "unknown"}
-                                            </span>
+                                            {/* Status badge - is_active check */}
+                                            {project?.is_active === false ? (
+                                                <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-[#FC814A]/10 text-[#FC814A] border border-[#FC814A]/40 dark:bg-[#FC814A]/15 dark:text-[#FFC857] dark:border-[#FFC857]/40">Archived</span>
+                                            ) : (
+                                                <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium bg-[#177E89]/10 text-[#177E89] border border-[#177E89]/40 dark:bg-[#177E89]/15 dark:text-[#FFC857] dark:border-[#FFC857]/40">
+                                                    {(() => {
+                                                        const raw = (project?.status ?? "Active").toString();
+                                                        return raw.trim().toUpperCase() === "ARCHIVED" ? "Active" : raw;
+                                                    })()}
+                                                </span>
+                                            )}
                                         </div>
 
                                         {canManageTeam ? (
@@ -3558,22 +3580,18 @@ It will no longer appear in your active projects, but can be restored later.`,
                                     {projectSaving ? "Saving..." : "Save"}
                                 </button>
                             </div>
-                            {/* 🆕 Archive Project Section */}
+                            {/* Archive/Restore - is_active check */}
                             <div className="pt-4 mt-4 border-t border-[#E2D7C8] dark:border-[#452103]">
                                 <div className="flex justify-center">
-                                    <button
-                                        type="button"
-                                        onClick={handleArchiveProject}
-                                        disabled={projectSaving}
-                                        className="
-                flex-1 max-w-[50%] rounded-full px-4 py-2
-                bg-[#FFC857] text-[#141B41]
-                hover:bg-[#E6B84A]
-                disabled:opacity-50 disabled:cursor-not-allowed
-            "
-                                    >
-                                        Archive Project
-                                    </button>
+                                    {project?.is_active === false ? (
+                                        <button type="button" onClick={handleRestoreProject} disabled={projectSaving} className="flex-1 max-w-[50%] rounded-full px-4 py-2 bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed">
+                                            Restore Project
+                                        </button>
+                                    ) : (
+                                        <button type="button" onClick={handleArchiveProject} disabled={projectSaving} className="flex-1 max-w-[50%] rounded-full px-4 py-2 bg-[#FFC857] text-[#141B41] hover:bg-[#E6B84A] disabled:opacity-50 disabled:cursor-not-allowed">
+                                            Archive Project
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         </form>

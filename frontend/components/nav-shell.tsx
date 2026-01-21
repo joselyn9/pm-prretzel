@@ -283,18 +283,31 @@ export default function NavShell({ children }: NavShellProps) {
     return (
         <div
             ref={shellRef}
-            className="min-h-screen flex flex-col md:flex-row transition-colors bg-white text-slate-900"
-            style={{
-                fontFamily:
-                    "Manrope, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-            }}
+            className="
+    min-h-screen flex flex-col md:flex-row transition-colors
+    bg-[#FDFBF7] text-slate-900
+    dark:bg-[#141B41] dark:text-slate-100
+  "
         >
             {/* Desktop sidebar */}
             <aside
                 className="
-                    hidden md:flex md:flex-col md:w-60
+                    hidden md:flex md:flex-col md:w-[240px]
                     md:fixed md:inset-y-0 md:left-0
-                    bg-teal-800 text-white
+                    relative overflow-hidden
+                    text-white
+
+                    /* 3D base */
+                    bg-[linear-gradient(180deg,#0F766E_0%,#0B4F4A_25%,#083A36_100%)]
+                    shadow-[12px_0_40px_rgba(0,0,0,0.22)]
+                    border-r border-[#0B4F4A]
+
+
+                    /* bevel + inner gloss */
+                    before:absolute before:inset-0 before:pointer-events-none
+                    before:bg-[radial-gradient(900px_circle_at_25%_10%,rgba(255,255,255,0.10),transparent_55%),radial-gradient(700px_circle_at_75%_35%,rgba(252,129,74,0.12),transparent_55%)]
+                    after:absolute after:inset-0 after:pointer-events-none
+                    after:bg-[linear-gradient(90deg,rgba(255,255,255,0.14),transparent_25%,transparent_78%,rgba(0,0,0,0.35))]
                 "
             >
                 {/* Brand */}
@@ -303,13 +316,13 @@ export default function NavShell({ children }: NavShellProps) {
                         <Image
                             src="/LogoNav.png"
                             alt="Project Pretzel"
-                            width={80}
-                            height={60}
+                            width={70}
+                            height={55}
                             priority
                             className="object-contain"
                         />
                         <span className="text-sm font-semibold tracking-wide text-white">
-                            Project Pretzel
+                            PROJECT PRETZEL
                         </span>
                     </Link>
                 </div>
@@ -327,14 +340,35 @@ export default function NavShell({ children }: NavShellProps) {
                                         navRefMap.current[item.href] = node;
                                     }}
                                     className={`
-                                        ps-side-item
-                                        flex w-full items-center gap-2 px-4 py-2
-                                        rounded-xl font-medium transition-all
-                                        border
-                                        ${active
-                                            ? "border-[#FC814A] bg-teal-600/30 text-white"
-                                            : "border-transparent text-white/90 hover:border-teal-300 hover:bg-teal-600/20 hover:text-white"}
-                                    `}
+                                            ps-side-item
+                                            relative
+                                            flex w-full items-center gap-2 px-4 py-2
+                                            rounded-xl font-medium
+                                            transition-all duration-200
+                                            border
+                                            transform-gpu
+
+                                            ${active
+                                            ? `
+                                                    border-[#FC814A]/70
+                                                    bg-white/12
+                                                    text-white
+                                                    shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_26px_rgba(0,0,0,0.28)]
+                                                    ring-1 ring-[#FC814A]/25
+                                                `
+                                            : `
+                                                    border-transparent
+                                                    text-white/90
+                                                    hover:border-white/15
+                                                    hover:bg-white/10
+                                                    hover:text-white
+                                                    hover:shadow-[0_10px_22px_rgba(0,0,0,0.22)]
+                                                    hover:-translate-y-[1px]
+                                                    active:translate-y-[1px]
+                                                `
+                                        }
+                                            `}
+
                                 >
                                     <span className="shrink-0">{item.icon}</span>
                                     <span className="truncate">{item.label}</span>
@@ -346,7 +380,15 @@ export default function NavShell({ children }: NavShellProps) {
 
                 {/* User pill */}
                 <div className="px-4 py-4 ps-enter">
-                    <div className="flex items-center gap-2 rounded-full px-2 py-1 text-xs border border-[#FC814A]/60">
+                    <div
+                        className="
+    flex items-center gap-2 rounded-full px-2 py-1 text-xs
+    border border-white/15
+    bg-white/8
+    shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_22px_rgba(0,0,0,0.20)]
+  "
+                    >
+
                         <UserAvatar
                             src={user?.avatar_url}
                             alt={displayName}
@@ -366,13 +408,14 @@ export default function NavShell({ children }: NavShellProps) {
             </aside>
 
             {/* Main content */}
-            <main className="flex-1 pb-16 md:pb-0 flex flex-col md:ml-60">
+            <main className="flex-1 pb-16 md:pb-0 flex flex-col md:ml-[240px]">
+
                 {/* Top header */}
                 <header
                     className="
                         sticky top-0 z-30
                         px-4 py-3
-                        bg-gradient-to-r from-teal-800 via-teal-700 to-teal-600
+                        bg-[linear-gradient(270deg,#0F766E_0%,#0B4F4A_45%)]
                         text-white backdrop-blur
                     "
                 >
@@ -506,7 +549,16 @@ export default function NavShell({ children }: NavShellProps) {
                     </div>
                 </header>
 
-                <div className="flex-1 px-4 py-4">{children}</div>
+                <div
+                    className="
+    flex-1 px-4 py-4
+    bg-[radial-gradient(900px_circle_at_15%_10%,rgba(255,200,87,0.10),transparent_60%),radial-gradient(900px_circle_at_85%_25%,rgba(23,126,137,0.08),transparent_60%),linear-gradient(180deg,#FDFBF7,#FBF7EF)]
+    dark:bg-[#141B41]
+  "
+                >
+                    {children}
+                </div>
+
             </main>
 
             {/* Mobile bottom nav */}
